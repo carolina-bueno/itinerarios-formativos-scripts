@@ -1,0 +1,2133 @@
+# ------------------------------------------------------------------------------------------------------------------- 
+# Carolina Bueno Stefani
+# Importação da base, tratamento e estatísticas descritivas
+# Censo Escolar Básico - Matrículas - 2023 | SAEB_ALUNO_3ANO - 2023 | ENEM 2023 | Censo da Educação Superior - 2024
+# Objetivo: manusear os dados, criar bases próprias e descrevê-las estatísticamente
+# -------------------------------------------------------------------------------------------------------------------
+
+
+rm(list = ls())
+
+
+.libPaths("T:/3. Novos_Pacotes_R")
+.libPaths()
+
+# ------------------------------------------------------------
+# Pacotes
+# ------------------------------------------------------------
+library(tidyverse)
+library(ggplot2)
+library(rio)
+library(car)
+library(descr)
+library(patchwork)
+library(sjPlot)
+library(foreign)
+library(effects)
+library(gridExtra)
+library(reshape2)
+library(dplyr)
+library(tidyr)
+library(scales)
+library(ggpubr)
+library(data.table)
+library(bit64)
+library(psych)
+library(writexl)
+library(margins)
+library(sandwich)
+
+
+# ------- #
+# PARTE 1 #
+# ------- #
+
+# ------------------------------------------------------------
+# Limpando a memória
+# ------------------------------------------------------------
+rm(list = ls())
+
+# Verificar diretório atual
+getwd()
+dir()
+
+setwd("B:")
+
+# Leitura
+censoEscolar_matrícula_2023 <- fread("B:/CENSO_ESCOLAR/BAS_MATRICULA/BAS_MATRICULA_2023.csv", sep = ";")
+
+situacao <- fread("B:/CENSO_ESCOLAR/BAS_SITUACAO/BAS_SITUACAO_2023.csv", sep = ";", 
+                  select = c("ID_MATRICULA", "CO_PESSOA_FISICA", "CPF_MASC", "TP_SITUACAO", "TP_ETAPA_ENSINO", "CO_UF"))
+
+#----------------------------#
+#### TRATAMENTO DOS DADOS ####
+#----------------------------#
+
+# Novo objeto para manuseio (recomendado para evitar ficar carregando originais)
+mydata <- censoEscolar_matrícula_2023
+
+# Verificando nome das variáveis
+names(mydata)
+
+# Estrutura dos dados
+str(mydata)
+
+#----------------#
+#     MYDATA     #
+#----------------#
+
+# Filtrando pelo estado de SP, estrutura curricular e etapa de ensino
+mydata <- censoEscolar_matrícula_2023 %>%
+  filter(CO_UF %in% c("35"),
+         TP_ETAPA_ENSINO %in% c("27", "32"),
+         TP_ESTRUTURA_CURRICULAR %in% c("1", "2", "3"))
+
+# RENOMEANDO AS VARIÁVEIS 
+mydata <- mutate(.data = mydata,
+                 
+                 RACA = case_when(
+                   TP_COR_RACA == 0 ~ "ND",
+                   TP_COR_RACA == 1 ~ "Branca",
+                   TP_COR_RACA == 2 ~ "PPI",
+                   TP_COR_RACA == 3 ~ "PPI",
+                   TP_COR_RACA == 4 ~ "Branca",
+                   TP_COR_RACA == 5 ~ "PPI"
+                 ),
+                 
+                 TP_COR_RACA = case_when(
+                   TP_COR_RACA == 0 ~ "ND",
+                   TP_COR_RACA == 1 ~ "Branca",
+                   TP_COR_RACA == 2 ~ "Preta",
+                   TP_COR_RACA == 3 ~ "Parda",
+                   TP_COR_RACA == 4 ~ "Amarela",
+                   TP_COR_RACA == 5 ~ "Indígena"
+                 ),
+                 
+                 TP_SEXO = case_when(
+                   TP_SEXO == 1 ~ "Masculino",
+                   TP_SEXO == 2 ~ "Feminino"
+                 ),
+                 
+                 TP_ETAPA_ENSINO = case_when(
+                   TP_ETAPA_ENSINO == 25 ~ "Ensino_Médio_1ano",
+                   TP_ETAPA_ENSINO == 26 ~ "Ensino_Médio_2ano",
+                   TP_ETAPA_ENSINO == 27 ~ "Ensino_Médio_3ano",
+                   TP_ETAPA_ENSINO == 28 ~ "Ensino_Médio_4ano",
+                   TP_ETAPA_ENSINO == 29 ~ "Ensino_Médio_NãoSeriada",
+                   TP_ETAPA_ENSINO == 30 ~ "Curso_Tecnico_integrado_EMI_1ano",
+                   TP_ETAPA_ENSINO == 31 ~ "Curso_Tecnico_integrado_EMI_2ano",
+                   TP_ETAPA_ENSINO == 32 ~ "Curso_Tecnico_integrado_EMI_3ano",
+                   TP_ETAPA_ENSINO == 33 ~ "Curso_Tecnico_integrado_EMI_4ano",
+                   TP_ETAPA_ENSINO == 34 ~ "Curso_Tecnico_integrado_EMI_NãoSeriada",
+                   TP_ETAPA_ENSINO == 35 ~ "Ensino_Médio_Magisterio_1ano",
+                   TP_ETAPA_ENSINO == 36 ~ "Ensino_Médio_Magisterio_2ano",
+                   TP_ETAPA_ENSINO == 37 ~ "Ensino_Médio_Magisterio_3ano",
+                   TP_ETAPA_ENSINO == 38 ~ "Ensino_Médio_Magisterio_4ano"
+                 ),
+                 
+                 TP_ESTRUTURA_CURRICULAR = case_when(
+                   TP_ESTRUTURA_CURRICULAR == 1 ~ "Formação_Geral_Básica",
+                   TP_ESTRUTURA_CURRICULAR == 2 ~ "FGT_IT",
+                   TP_ESTRUTURA_CURRICULAR == 3 ~ "FGT_IT"
+                 ),
+                 
+                 TP_DEPENDENCIA = case_when(
+                   TP_DEPENDENCIA == 1 ~ "Federal",
+                   TP_DEPENDENCIA == 2 ~ "Estadual",
+                   TP_DEPENDENCIA == 3 ~ "Municipal",
+                   TP_DEPENDENCIA == 4 ~ "Privada"
+                 ),
+                 
+                 TP_LOCALIZACAO = case_when(
+                   TP_LOCALIZACAO == 1 ~ "Urbana",
+                   TP_LOCALIZACAO == 2 ~ "Rural"
+                 ),
+                 
+                 IDADE = case_when(
+                   NU_IDADE_REFERENCIA == 18 ~ "18",
+                   NU_IDADE_REFERENCIA == 19 ~ "19",
+                   NU_IDADE_REFERENCIA == 17 ~ "17",
+                   NU_IDADE_REFERENCIA == 16 ~ "16",
+                   NU_IDADE_REFERENCIA == 15 ~ "15",
+                   NU_IDADE_REFERENCIA %in% c(20,21,22,23,24,26,27,25,28,29) ~ "20-29",
+                   NU_IDADE_REFERENCIA %in% c(30,31,32,36,33,34,38,35,39,37) ~ "30-39",
+                   NU_IDADE_REFERENCIA %in% c(40,43,45,42,44,46) ~ "40-49",
+                   NU_IDADE_REFERENCIA %in% c(50,51,56,53) ~ "50-59"
+                 )
+                 
+)
+
+str(mydata)
+
+
+# Filtrando pelo estado de SP, estrutura curricular e etapa de ensino
+situacao <- situacao %>%
+  filter(CO_UF %in% c("35"),
+         TP_ETAPA_ENSINO %in% c("27", "32"))
+
+
+# ------------------------------------------------------------
+# 2. Identificador comum do aluno
+# ------------------------------------------------------------
+# Ajustar o nome da variável, se necessário.
+# Aqui usamos: ID_MATRICULA
+
+# Exemplo (se os nomes forem diferentes):
+# enem <- enem %>% rename(id_aluno = cpf)
+
+
+# Garantir mesmo tipo
+base_3ano <- mydata %>%
+  mutate(ID_MATRICULA = as.character(ID_MATRICULA))
+
+situacao <- situacao %>%
+  mutate(ID_MATRICULA = as.character(ID_MATRICULA))
+
+situacao_sel <- situacao
+
+situacao_sel <- situacao %>%
+  select(ID_MATRICULA, TP_SITUACAO)
+
+situacao_sel <- situacao_sel %>%
+  distinct(ID_MATRICULA, TP_SITUACAO)
+
+# ------------------------------------------------------------
+# 4. Garantir situação de matrícula correta
+# ------------------------------------------------------------
+base_3ano <- base_3ano %>%
+  left_join(situacao_sel, by = "ID_MATRICULA")
+
+base_3ano <- base_3ano %>%
+  filter(TP_SITUACAO %in% c("5"))
+
+# -----------------------------------------------------------
+# 5. Garantir CPF válido
+# -----------------------------------------------------------
+# Criar variável de CPF_valido
+base_3ano <- base_3ano %>%
+  mutate(
+    cpf_valido = !is.na(CPF_MASC) & CPF_MASC != ""
+  )
+base_3ano <- base_3ano %>%
+  filter(cpf_valido)
+
+# Excluindo CPFs duplicados de maneira aleatória 
+# (o primeiro mantém, os próximos são excluídos)
+base_3ano_completo <- base_3ano %>%
+  distinct(CPF_MASC, .keep_all = TRUE) 
+
+setwd("T:/usuário/2. Ambientes de trabalho do R/consolidando_bases")
+fwrite(base_3ano_completo,"BASES_CRIADAS/base_3ano.csv") # só com alunos do 3º ano
+                                                         # em São Paulo
+                                                         # com matrícula aprovada
+                                                         # com CPF válido e não duplicado
+
+
+# ------- #
+# PARTE 2 #
+# ------- #
+#---------------------------------------
+# SAEB
+#---------------------------------------
+
+# Limpar memória
+rm(list = ls())
+
+# Verificar diretório atual
+getwd()
+dir()
+
+# Leitura SELETIVA
+SAEB_ESCOLA_2023_INSE <- fread("B:/SAEB/SAEB_ESCOLA/SAEB_ESCOLA_2023.csv", sep = ";", 
+                               select = c("ID_ESCOLA", "NIVEL_SOCIO_ECONOMICO"))
+str(SAEB_ESCOLA_2023_INSE)
+
+# Base de matrículas do Censo (JÁ FILTRADA)
+
+setwd("T:/usuário/2. Ambientes de trabalho do R/consolidando_bases")
+
+base_3ano <- read_csv(
+  "BASES_CRIADAS//base_3ano.csv",
+  col_types = cols()
+)
+
+# Exportar base seccionada para o diretório do pesquisador
+setwd("T:/")
+export(x = SAEB_ESCOLA_2023_INSE, "T:/usuário/1. Bases_Sedap/SAEB/SAEB_ESCOLA/SAEB_ESCOLA_2023.csv")
+
+saeb_2023 <- SAEB_ESCOLA_2023_INSE
+
+
+# CONFERIR SE O SAEB ESTÁ NO NÍVEL ESCOLA
+# Renomear a variável de escola para que ela seja igual ao Censo Escolar
+saeb_2023 <- saeb_2023 %>%
+  rename(CO_ENTIDADE = ID_ESCOLA)
+
+saeb_2023 <- mutate(.data = saeb_2023,
+                 
+                INSE = case_when(
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel I" ~ "1",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel II" ~ "2",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel III" ~ "3",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel IV" ~ "4",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel V" ~ "5",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VI" ~ "6",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VII" ~ "7",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VIII" ~ "8"
+                ),
+                
+                INSE_CATEG = case_when(
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel I" ~ "INSE_1",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel II" ~ "INSE_2",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel III" ~ "INSE_3",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel IV" ~ "INSE_4",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel V" ~ "INSE_5",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VI" ~ "INSE_6",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VII" ~ "INSE_7",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VIII" ~ "INSE_8"
+                ),
+                
+                NSE = case_when(
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel I" ~ "Baixo (I-IV)",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel II" ~ "Baixo (I-IV)",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel III" ~ "Baixo (I-IV)",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel IV" ~ "Baixo (I-IV)",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel V" ~ "Médio (V)",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VI" ~ "Alto (VI-VIII)",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VII" ~ "Alto (VI-VIII)",
+                  NIVEL_SOCIO_ECONOMICO == "N\xedvel VIII" ~ "Alto (VI-VIII"
+                )
+                
+)
+
+
+# Verificar se existe mais de uma linha por escola
+saeb_2023 %>% 
+  count(CO_ENTIDADE) %>% 
+  summarise(max_repeticoes = max(n))
+
+
+# 2. GARANTIR BASE SAEB NO NÍVEL ESCOLA
+# (mantendo apenas CO_ENTIDADE + INSE)
+saeb_escola <- saeb_2023 %>%
+  select(CO_ENTIDADE) %>%
+  distinct()
+
+
+# Conferir novamente
+saeb_escola %>% 
+  count(CO_ENTIDADE) %>% 
+  summarise(max_repeticoes = max(n))
+
+
+# FAZER O LEFT JOIN
+n_antes <- nrow(base_3ano)
+
+base_3ano_cruzada_saeb <- base_3ano %>%
+  left_join(saeb_2023, by = "CO_ENTIDADE")
+
+n_depois <- nrow(base_3ano_cruzada_saeb)
+
+# Conferir se o número de linhas mudou
+n_antes
+n_depois
+
+# VERIFICAR QUANTOS ALUNOS FICARAM SEM INSE
+base_3ano_cruzada_saeb %>%
+  summarise(
+    total = n(),
+    sem_inse = sum(is.na(NSE)),
+    perc_sem_inse = mean(is.na(NSE)) * 100
+  )
+
+table(base_3ano_cruzada_saeb$INSE)
+table(base_3ano_cruzada_saeb$NSE)
+
+# ------------------------------------------------------------
+# 1. Importação das bases
+# ------------------------------------------------------------
+
+#---------------------------------------#
+# ENEM
+#---------------------------------------#
+
+# Leitura SELETIVA (recomendado para melhor desempenho e menor consumo de memória)
+ENEM_2023 <- fread("B:/ENEM/ENEM_2023.csv", sep = ";", 
+                   select = c("CPF_MASC", "TP_ST_CONCLUSAO"))
+head(ENEM_2023)
+
+# Exportar base seccionada para o diretório do pesquisador
+setwd("T:/")
+export(x = ENEM_2023, "T:/usuário/1. Bases_Sedap/ENEM/ENEM_2023.csv")
+
+base_ENEM <- ENEM_2023
+# ------------------------------------------------------------
+# 2. Identificador comum do aluno
+# ------------------------------------------------------------
+
+# Garantir mesmo tipo
+base_3ano_cruzada_saeb <- base_3ano_cruzada_saeb %>%
+  mutate(CPF_MASC = as.character(CPF_MASC))
+
+base_ENEM <- base_ENEM %>%
+  mutate(CPF_MASC = as.character(CPF_MASC))
+
+# ------------------------------------------------------------
+# 3. Criar base mínima 
+# ------------------------------------------------------------
+# ENEM
+enem_CPF <- base_ENEM %>%
+  select(CPF_MASC) %>%
+  distinct() %>%
+  mutate(fez_enem = 1)
+
+
+# ------------------------------------------------------------
+# 4. Cruzar ENEM com Censo (left join)
+# ------------------------------------------------------------
+base_3ano_enem <- base_3ano %>%
+  left_join(enem_CPF, by = "CPF_MASC") %>%
+  mutate(
+    fez_enem = if_else(is.na(fez_enem), 0L, fez_enem)
+  )
+
+base_3ano_cruzada_saeb_enem <- base_3ano_cruzada_saeb %>%
+  left_join(enem_CPF, by = "CPF_MASC") %>%
+  mutate(
+    fez_enem = if_else(is.na(fez_enem), 0L, fez_enem)
+  )
+
+#---------------------------------------
+# LENDO OS DADOS DO CENSO SUPERIOR
+#---------------------------------------
+
+# Leitura SELETIVA (recomendado para melhor desempenho e menor consumo de memória)
+sup_2024 <- fread("B:/CENSO_SUPERIOR/SUP_ALUNO/SUP_ALUNO_2024.csv", sep = ";", 
+                  select = c("CPF_MASC"))
+head(sup_2024)
+
+# Exportar base seccionada para o diretório do pesquisador
+setwd("T:/")
+export(x = sup_2024, "T:/usuário/1. Bases_Sedap/CENSO_SUPERIOR/SUP_ALUNO/SUP_ALUNO_2024.csv")
+
+# Garantindo variável do mesmo tipo
+
+base_SUP <- sup_2024
+
+base_SUP <- base_SUP %>%
+  mutate(CPF_MASC = as.character(CPF_MASC))
+
+# Criar base mínima
+sup_CPF <- base_SUP %>%
+  select(CPF_MASC) %>%
+  distinct () %>%
+  mutate (censo_superior = 1L)
+
+# Cruzar
+base_3ano_cruzada_saeb_enem_sup <- base_3ano_cruzada_saeb_enem %>%
+  left_join(sup_CPF, by = "CPF_MASC") %>%
+  mutate(
+    censo_superior = if_else(is.na(censo_superior), 0L, censo_superior)
+  )
+
+base_3ano_cruzada <- base_3ano_cruzada_saeb_enem_sup
+
+# ------------------------------------------------------------
+# CRIANDO VARIÁVEL DE ITINERÁRIO
+# ------------------------------------------------------------
+
+# Criando a variável combinada de itinerários
+itinerarios <- c(
+  "IN_ITINERARIO_LING",
+  "IN_ITINERARIO_MATE",
+  "IN_ITINERARIO_CIEN_NATU",
+  "IN_ITINERARIO_CIEN_SOCI",
+  "IN_ITINERARIO_TECN_PROF"
+)
+
+# Garantindo que é data.table
+if(!"data.table" %in%
+   class(base_3ano_cruzada)) {
+  library(data.table)
+  setDT(base_3ano_cruzada)
+}  
+
+# Criar variável combinada - itinerario_categ
+base_3ano_cruzada[, ITINERARIO_CATEG := apply(.SD, 1, function(x) {
+  ativos <- itinerarios[x == 1]
+  if (length(ativos) == 0) return("Estudante sem matrícula em IF")
+  if (length(ativos) == length(itinerarios)) return("Estudante sem matrícula em IF")
+  paste(gsub("IN_ITINERARIO_", "", ativos), collapse = "_")
+}), .SDcols = itinerarios]
+
+# Agrupando +3 itinerários na categoria itinerario_AGREGADO
+# Se um aluno estiver inscrito em 3 ou mais itinerários = Múltiplos
+base_3ano_cruzada[, ITINERARIO_CATEG_AGREGADO := apply(.SD, 1, function(x) {
+  ativos <- itinerarios[x == 1]
+  if (length(ativos) == 0) return("Estudante sem matrícula em IF")
+  if (length(ativos) == length(itinerarios)) return("Estudante sem matrícula em IF")
+  if (length(ativos) == 3) return("Múltiplos")
+  if (length(ativos) == 4) return("Múltiplos")
+  paste(gsub("IN_ITINERARIO_", "", ativos), collapse = "_")
+}), .SDcols = itinerarios]
+
+
+# 5. Filtrando as bases com especificações
+
+# FILTRAR APENAS ALUNOS COM INSE
+base_3ano_inse <- base_3ano_cruzada %>%
+  filter(!is.na(NIVEL_SOCIO_ECONOMICO))
+nrow(base_3ano_inse)
+
+# Bases somente com estudantes matriculados em itinerários
+base_FGT_IT_cruzada <- base_3ano_cruzada %>%
+  filter(TP_ESTRUTURA_CURRICULAR %in% c("FGT_IT"))
+
+base_FGT_IT_inse <- base_3ano_inse %>%
+  filter(TP_ESTRUTURA_CURRICULAR %in% c("FGT_IT"))
+
+# ==================================================================== #
+# PARTE 3: Estatísticas descritivas da base só dos que tem inse (saeb) #
+# ==================================================================== #
+
+# Define o diretório do pesquisador
+# OBS: Verifique a letra do drive mapeado (ex: "T:")
+
+# Limpar memória
+rm(list = ls())
+
+setwd("T:\\usuário\\2. Ambientes de trabalho do R\\consolidando_bases")
+dir()
+
+base_3ano <- import("bases_criadas//base_3ano_inse.csv")
+base_FGT_IT <- import("bases_criadas//base_FGT_IT_inse.csv")
+
+
+# ============================================================
+# 4 ESTATÍSTICAS DESCRITIVAS: das bases gerais
+# ============================================================
+
+#### FALTA: N absoluto de casos e N de municípios (ou seja, quantas categorias dentro de mun.)
+
+# FREQUÊNCIAS ABSOLUTAS
+# Base: base_3ano
+freq_abs_3ano_estrutura <- table(base_3ano$TP_ESTRUTURA_CURRICULAR)
+freq_abs_3ano_estrutura
+
+freq_abs_3ano_dependencia <- table(base_3ano$TP_DEPENDENCIA)
+freq_abs_3ano_dependencia
+
+freq_abs_3ano_etapa <- table(base_3ano$TP_ETAPA_ENSINO)
+freq_abs_3ano_etapa
+
+freq_abs_3ano_local <- table(base_3ano$TP_LOCALIZACAO)
+freq_abs_3ano_local
+
+freq_abs_3ano_idade <- table(base_3ano$IDADE)
+freq_abs_3ano_idade
+
+freq_abs_3ano_sexo <- table(base_3ano$TP_SEXO)
+freq_abs_3ano_sexo
+
+freq_abs_3ano_raça <- table(base_3ano$TP_COR_RACA)
+freq_abs_3ano_raça
+
+freq_abs_3ano_INSE <- table(base_3ano$INSE)
+freq_abs_3ano_INSE
+
+freq_abs_3ano_nse <- table(base_3ano$NSE)
+freq_abs_3ano_nse
+
+# Base: base_FGT_IT
+freq_abs_FGT_IT_estrutura <- table(base_FGT_IT$TP_ESTRUTURA_CURRICULAR)
+freq_abs_FGT_IT_estrutura
+
+freq_abs_FGT_IT_dependencia <- table(base_FGT_IT$TP_DEPENDENCIA)
+freq_abs_FGT_IT_dependencia
+
+freq_abs_FGT_IT_etapa <- table(base_FGT_IT$TP_ETAPA_ENSINO)
+freq_abs_FGT_IT_etapa
+
+freq_abs_FGT_IT_local <- table(base_FGT_IT$TP_LOCALIZACAO)
+freq_abs_FGT_IT_local
+
+freq_abs_FGT_IT_idade <- table(base_FGT_IT$IDADE)
+freq_abs_FGT_IT_idade
+
+freq_abs_FGT_IT_sexo <- table(base_FGT_IT$TP_SEXO)
+freq_abs_FGT_IT_sexo
+
+freq_abs_FGT_IT_raça <- table(base_3ano$TP_COR_RACA)
+freq_abs_3ano_raça
+
+freq_abs_FGT_IT_INSE <- table(base_3ano$INSE)
+freq_abs_FGT_IT_INSE
+
+freq_abs_FGT_IT_nse <- table(base_3ano$NSE)
+freq_abs_FGT_IT_nse
+
+
+# PORCENTAGENS
+# Base: base_3ano
+prop_3ano_estrutura <- prop.table(freq_abs_3ano_estrutura)
+round(prop_3ano_estrutura * 100, 2)
+
+prop_3ano_dependencia <- prop.table(freq_abs_3ano_dependencia)
+round(prop_3ano_dependencia * 100, 2)
+
+prop_3ano_etapa <- prop.table(freq_abs_3ano_etapa)
+round(prop_3ano_etapa * 100, 2)
+
+prop_3ano_local <- prop.table(freq_abs_3ano_local)
+round(prop_3ano_local * 100, 2)
+
+prop_3ano_idade <- prop.table(freq_abs_3ano_idade)
+round(prop_3ano_idade * 100, 2)
+
+prop_3ano_sexo <- prop.table(freq_abs_3ano_sexo)
+round(prop_3ano_sexo * 100, 2)
+
+prop_3ano_raça <- prop.table(freq_abs_3ano_raça)
+round(prop_3ano_raça * 100, 2)
+
+prop_3ano_INSE <- prop.table(freq_abs_3ano_INSE)
+round(prop_3ano_INSE)
+
+prop_3ano_nse <- prop.table(freq_abs_3ano_nse)
+prop_3ano_nse
+
+# Base: base_FGT_IT
+prop_FGT_IT_estrutura <- prop.table(freq_abs_FGT_IT_estrutura)
+round(prop_FGT_IT_estrutura * 100, 2)
+
+prop_FGT_IT_dependencia <- prop.table(freq_abs_FGT_IT_dependencia)
+round(prop_FGT_IT_dependencia * 100, 2)
+
+prop_FGT_IT_etapa <- prop.table(freq_abs_FGT_IT_etapa)
+round(prop_FGT_IT_etapa * 100, 2)
+
+prop_FGT_IT_local <- prop.table(freq_abs_FGT_IT_local)
+round(prop_FGT_IT_local * 100, 2)
+
+prop_FGT_IT_idade <- prop.table(freq_abs_FGT_IT_idade)
+round(prop_FGT_IT_idade * 100, 2)
+
+prop_FGT_IT_sexo <- prop.table(freq_abs_FGT_IT_sexo)
+round(prop_FGT_IT_sexo * 100, 2)
+
+prop_FGT_IT_raça <- prop.table(freq_abs_FGT_IT_raça)
+round(prop_FGT_IT_raça * 100, 2)
+
+prop_FGT_IT_INSE <- prop.table(freq_abs_FGT_IT_INSE)
+round(prop_FGT_IT_INSE)
+
+prop_FGT_IT_nse <- prop.table(freq_abs_FGT_IT_nse)
+prop_FGT_IT_nse
+
+# TABELAS TOTAIS
+# Base: base_3ano
+tab_3ano_estrutura <- data.frame(
+  Variável = "Estrutura",
+  Categoria = names(freq_abs_3ano_estrutura),
+  Frequência = as.vector(freq_abs_3ano_estrutura),
+  Percentual = round(as.vector(prop_3ano_estrutura) * 100, 2)
+)
+
+tab_3ano_dependencia <- data.frame(
+  Variável = "Dependência",
+  Categoria = names(freq_abs_3ano_dependencia),
+  Frequência = as.vector(freq_abs_3ano_dependencia),
+  Percentual = round(as.vector(prop_3ano_dependencia) * 100, 2)
+)
+
+tab_3ano_etapa <- data.frame(
+  Variável = "Etapa de Ensino",
+  Categoria = names(freq_abs_3ano_etapa),
+  Frequência = as.vector(freq_abs_3ano_etapa),
+  Percentual = round(as.vector(prop_3ano_etapa) * 100, 2)
+)
+
+tab_3ano_local <- data.frame(
+  Variável = "Local",
+  Categoria = names(freq_abs_3ano_local),
+  Frequência = as.vector(freq_abs_3ano_local),
+  Percentual = round(as.vector(prop_3ano_local) * 100, 2)
+)
+
+tab_3ano_idade <- data.frame(
+  Variável = "Idade",
+  Categoria = names(freq_abs_3ano_idade),
+  Frequência = as.vector(freq_abs_3ano_idade),
+  Percentual = round(as.vector(prop_3ano_idade) * 100, 2)
+)
+
+tab_3ano_sexo <- data.frame(
+  Variável = "Sexo",
+  Categoria = names(freq_abs_3ano_sexo),
+  Frequência = as.vector(freq_abs_3ano_sexo),
+  Percentual = round(as.vector(prop_3ano_sexo) * 100, 2)
+)
+
+tab_3ano_raça <- data.frame(
+  Variável = "Raça",
+  Categoria = names(freq_abs_3ano_raça),
+  Frequência = as.vector(freq_abs_3ano_raça),
+  Percentual = round(as.vector(prop_3ano_raça) * 100, 2)
+)
+
+tab_3ano_INSE <- data.frame(
+  Variável = "INSE - numérico",
+  Categoria = names(freq_abs_3ano_INSE),
+  Frequência = as.vector(freq_abs_3ano_INSE),
+  Percentual = round(as.vector(prop_3ano_INSE) * 100, 2)
+)
+
+tab_3ano_nse <- data.frame(
+  Variável = "NSE - categoria",
+  Categoria = names(freq_abs_3ano_nse),
+  Frequência = as.vector(freq_abs_3ano_nse),
+  Percentual = round(as.vector(prop_3ano_nse) * 100, 2)
+)
+
+
+# Base: base_FGT_IT
+tab_FGT_IT_estrutura <- data.frame(
+  Variável = "Estrutura",
+  Categoria = names(freq_abs_FGT_IT_estrutura),
+  Frequência = as.vector(freq_abs_FGT_IT_estrutura),
+  Percentual = round(as.vector(prop_FGT_IT_estrutura) * 100, 2)
+)
+
+tab_FGT_IT_dependencia <- data.frame(
+  Variável = "Dependência",
+  Categoria = names(freq_abs_FGT_IT_dependencia),
+  Frequência = as.vector(freq_abs_FGT_IT_dependencia),
+  Percentual = round(as.vector(prop_FGT_IT_dependencia) * 100, 2)
+)
+
+tab_FGT_IT_etapa <- data.frame(
+  Variável = "Etapa de Ensino",
+  Categoria = names(freq_abs_FGT_IT_etapa),
+  Frequência = as.vector(freq_abs_FGT_IT_etapa),
+  Percentual = round(as.vector(prop_FGT_IT_etapa) * 100, 2)
+)
+
+tab_FGT_IT_local <- data.frame(
+  Variável = "Local",
+  Categoria = names(freq_abs_FGT_IT_local),
+  Frequência = as.vector(freq_abs_FGT_IT_local),
+  Percentual = round(as.vector(prop_FGT_IT_local) * 100, 2)
+)
+
+tab_FGT_IT_idade <- data.frame(
+  Variável = "Idade",
+  Categoria = names(freq_abs_FGT_IT_idade),
+  Frequência = as.vector(freq_abs_FGT_IT_idade),
+  Percentual = round(as.vector(prop_FGT_IT_idade) * 100, 2)
+)
+
+tab_FGT_IT_sexo <- data.frame(
+  Variável = "Sexo",
+  Categoria = names(freq_abs_FGT_IT_sexo),
+  Frequência = as.vector(freq_abs_FGT_IT_sexo),
+  Percentual = round(as.vector(prop_FGT_IT_sexo) * 100, 2)
+)
+
+tab_FGT_IT_raça <- data.frame(
+  Variável = "Raça",
+  Categoria = names(freq_abs_FGT_IT_raça),
+  Frequência = as.vector(freq_abs_FGT_IT_raça),
+  Percentual = round(as.vector(prop_FGT_IT_raça) * 100, 2)
+)
+
+tab_FGT_IT_INSE <- data.frame(
+  Variável = "INSE - numérico",
+  Categoria = names(freq_abs_FGT_IT_INSE),
+  Frequência = as.vector(freq_abs_FGT_IT_INSE),
+  Percentual = round(as.vector(prop_FGT_IT_INSE) * 100, 2)
+)
+
+tab_FGT_IT_nse <- data.frame(
+  Variável = "NSE - categoria",
+  Categoria = names(freq_abs_FGT_IT_nse),
+  Frequência = as.vector(freq_abs_FGT_IT_nse),
+  Percentual = round(as.vector(prop_FGT_IT_nse) * 100, 2)
+)
+
+# Juntando tudo em uma mesma tabela
+tabela_descritiva_geral_3ano <- bind_rows(
+  tab_3ano_dependencia,
+  tab_3ano_estrutura,
+  tab_3ano_etapa,
+  tab_3ano_idade,
+  tab_3ano_local,
+  tab_3ano_raça,
+  tab_3ano_sexo,
+  tab_3ano_INSE,
+  tab_3ano_nse
+) %>%
+  select(Variável, Categoria, Frequência, Percentual)
+
+tabela_descritiva_geral_FGT_IT <- bind_rows(
+  tab_FGT_IT_dependencia,
+  tab_FGT_IT_estrutura,
+  tab_FGT_IT_etapa,
+  tab_FGT_IT_idade,
+  tab_FGT_IT_local,
+  tab_FGT_IT_raça,
+  tab_FGT_IT_sexo,
+  tab_FGT_IT_INSE,
+  tab_FGT_IT_nse
+) %>%
+  select(Variável, Categoria, Frequência, Percentual)
+
+# ========================================================
+# ESTATÍSTICAS DESCRITIVAS: ITINERÁRIO COMO DUMMY
+# ========================================================
+
+# Nessa parte, calcula-se a frequência e porcentagem de CADA itinerário como valor
+# de sim ou não. Ou seja, as porcentagens devem ser pensadas se a pessoa está ins-
+# crita naquele itinerário ou não. Cada indivíduo pode estar representado mais de 
+# uma vez na frequência calculada.
+
+# Linguagens:
+freq_ling_FGT_IT  <- table(base_FGT_IT$IN_ITINERARIO_LING)
+freq_ling_FGT_IT
+
+prop_ling_FGT_IT <- prop.table(freq_ling_FGT_IT)
+prop_ling_FGT_IT
+round(prop_ling_FGT_IT * 100, 2)
+
+tabela_desc_ling <- data.frame(
+  Variável = "Linguagens",
+  Categoria = names(freq_ling_FGT_IT),
+  Frequência = as.vector(freq_ling_FGT_IT),
+  Percentual = round(as.vector(prop_ling_FGT_IT) * 100, 2)
+)
+
+# Matemática
+freq_mat_FGT_IT  <- table(base_FGT_IT$IN_ITINERARIO_MATE)
+freq_mat_FGT_IT
+
+prop_mat_FGT_IT <- prop.table(freq_mat_FGT_IT)
+prop_mat_FGT_IT
+round(prop_mat_FGT_IT * 100, 2)
+
+tabela_desc_mat <- data.frame(
+  Variável = "Matemática",
+  Categoria = names(freq_mat_FGT_IT),
+  Frequência = as.vector(freq_mat_FGT_IT),
+  Percentual = round(as.vector(prop_mat_FGT_IT) * 100, 2)
+)
+
+# Ciências Naturais
+freq_cn_FGT_IT  <- table(base_FGT_IT$IN_ITINERARIO_CIEN_NATU)
+freq_cn_FGT_IT
+
+prop_cn_FGT_IT <- prop.table(freq_cn_FGT_IT)
+prop_cn_FGT_IT
+round(prop_cn_FGT_IT * 100, 2)
+
+tabela_desc_cn <- data.frame(
+  Variável = "Ciências Naturais",
+  Categoria = names(freq_cn_FGT_IT),
+  Frequência = as.vector(freq_cn_FGT_IT),
+  Percentual = round(as.vector(prop_cn_FGT_IT) * 100, 2)
+)
+
+# Ciências Sociais
+freq_cs_FGT_IT  <- table(base_FGT_IT$IN_ITINERARIO_CIEN_SOCI)
+freq_cs_FGT_IT
+
+prop_cs_FGT_IT <- prop.table(freq_cs_FGT_IT)
+prop_cs_FGT_IT
+round(prop_cs_FGT_IT * 100, 2)
+
+tabela_desc_cs <- data.frame(
+  Variável = "Ciências Sociais",
+  Categoria = names(freq_cs_FGT_IT),
+  Frequência = as.vector(freq_cs_FGT_IT),
+  Percentual = round(as.vector(prop_cs_FGT_IT) * 100, 2)
+)
+
+# Técnico-Profissional
+freq_tp_FGT_IT  <- table(base_FGT_IT$IN_ITINERARIO_TECN_PROF)
+freq_tp_FGT_IT
+
+prop_tp_FGT_IT <- prop.table(freq_tp_FGT_IT)
+prop_tp_FGT_IT
+round(prop_tp_FGT_IT * 100, 2)
+
+tabela_desc_tp <- data.frame(
+  Variável = "Técnico-Profissional",
+  Categoria = names(freq_tp_FGT_IT),
+  Frequência = as.vector(freq_tp_FGT_IT),
+  Percentual = round(as.vector(prop_tp_FGT_IT) * 100, 2)
+)
+
+# Integrado
+freq_inte_FGT_IT  <- table(base_FGT_IT$IN_ITINERARIO_INTE)
+freq_inte_FGT_IT
+
+prop_inte_FGT_IT <- prop.table(freq_inte_FGT_IT)
+prop_inte_FGT_IT
+round(prop_inte_FGT_IT * 100, 2)
+
+tabela_desc_inte <- data.frame(
+  Variável = "Integrado",
+  Categoria = names(freq_inte_FGT_IT),
+  Frequência = as.vector(freq_inte_FGT_IT),
+  Percentual = round(as.vector(prop_inte_FGT_IT) * 100, 2)
+)
+
+tabela_descritiva_dummy <- bind_rows(
+  tabela_desc_ling,
+  tabela_desc_mat,
+  tabela_desc_cn,
+  tabela_desc_cs,
+  tabela_desc_inte,
+  tabela_desc_tp
+) %>%
+  select(Variável, Categoria, Frequência, Percentual)
+
+
+
+# =============================================================
+# 4 ESTATÍSTICAS DESCRITIVAS: VARIÁVEIS AGRUPADAS DE ITINERÁRIO
+# Aqui, utlliza-se as variáveis criadas agrupando os itinerários
+# para analisar suas freq. e proporções
+# =============================================================
+# Frequências absolutas para cada base
+freq_it_3ano <- table(base_3ano$ITINERARIO_CATEG)
+freq_it_3ano
+
+freq_it_3ano_AGREGADO <- table(base_3ano$ITINERARIO_CATEG_AGREGADO)
+freq_it_3ano_AGREGADO
+
+freq_it_FGT_IT <- table(base_FGT_IT$ITINERARIO_CATEG)
+freq_it_FGT_IT
+
+freq_it_FGT_IT_AGREGADO <- table(base_FGT_IT$ITINERARIO_CATEG_AGREGADO)
+freq_it_FGT_IT_AGREGADO
+
+# Proporções e porcentagens
+prop_it_3ano <- prop.table(freq_it_3ano)
+prop_it_3ano
+round(prop_it_3ano * 100, 2)
+
+prop_it_3ano_AGREGADO <- prop.table(freq_it_3ano_AGREGADO)
+prop_it_3ano_AGREGADO
+round(prop_it_3ano_AGREGADO *  100, 2)
+
+prop_it_FGT_IT <- prop.table(freq_it_FGT_IT)
+prop_it_FGT_IT
+round(prop_it_FGT_IT * 100, 2)
+
+prop_it_FGT_IT_AGREGADO <- prop.table(freq_it_FGT_IT_AGREGADO)
+prop_it_FGT_IT_AGREGADO
+round(prop_it_FGT_IT_AGREGADO * 100, 2)
+
+# Tabelas completas: frequência absoluta e proporção para cada base
+
+# base_3ano
+tab_desc_it_3ano <- data.frame(
+  Variável = "Itinerários Combinados",
+  Categoria = names(freq_it_3ano),
+  Frequência = as.vector(freq_it_3ano),
+  Percentual = round(as.vector(prop_it_3ano) * 100, 2)
+)
+
+tab_desc_it_3ano_AGREGADO <- data.frame(
+  Variável = "Itinerários Agregados",
+  Categoria = names(freq_it_3ano_AGREGADO),
+  Frequência = as.vector(freq_it_3ano_AGREGADO),
+  Percentual = round(as.vector(prop_it_3ano_AGREGADO) * 100, 2)
+)
+
+tabela_descritiva_it_3ano <- bind_rows(
+  tab_desc_it_3ano,
+  tab_desc_it_3ano_AGREGADO
+) %>%
+  select(Variável, Categoria, Frequência, Percentual)
+
+# base_FGT_IT
+tab_desc_it_FGT_IT <- data.frame(
+  Variável = "Itinerários Combinados",
+  Categoria = names(freq_it_FGT_IT),
+  Frequência = as.vector(freq_it_FGT_IT),
+  Percentual = round(as.vector(prop_it_FGT_IT) * 100, 2)
+)
+
+tab_desc_it_FGT_IT_AGREGADO <- data.frame(
+  Variável = "Itinerários Agregados",
+  Categoria = names(freq_it_FGT_IT_AGREGADO),
+  Frequência = as.vector(freq_it_FGT_IT_AGREGADO),
+  Percentual = round(as.vector(prop_it_FGT_IT_AGREGADO) * 100, 2)
+)
+
+tabela_descritiva_it_FGT_IT <- bind_rows(
+  tab_desc_it_FGT_IT,
+  tab_desc_it_FGT_IT_AGREGADO
+) %>%
+  select(Variável, Categoria, Frequência, Percentual)
+
+
+# TABELAS DE CONTINGÊNCIA
+
+# Itinerários em Categorias Agregadas x Sexo
+freq_FGT_IT_it_sexo <- table(base_FGT_IT$ITINERARIO_CATEG_AGREGADO, base_FGT_IT$TP_SEXO)
+freq_FGT_IT_it_sexo_DF <- as.data.frame.matrix(freq_FGT_IT_it_sexo)
+freq_FGT_IT_it_sexo_DF <- freq_FGT_IT_it_sexo_DF |>
+  tibble::rownames_to_column("Itinerários Agregados")
+
+porc_FGT_IT_it_sexo <- janitor::adorn_percentages(
+  freq_FGT_IT_it_sexo_DF,
+  "row"
+)
+
+porc_FGT_IT_it_sexo_DF <- as.data.frame.matrix(porc_FGT_IT_it_sexo)
+
+cont_FGT_IT_it_sexo <- freq_FGT_IT_it_sexo_DF |>
+  left_join(
+    by = "Itinerários Agregados",
+    porc_FGT_IT_it_sexo_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Itinerários em Categorias Agregadas X Raça
+freq_FGT_IT_it_raca <- table(base_FGT_IT$ITINERARIO_CATEG_AGREGADO, base_FGT_IT$RACA)
+freq_FGT_IT_it_raca_DF <- as.data.frame.matrix(freq_FGT_IT_it_raca)
+freq_FGT_IT_it_raca_DF <- freq_FGT_IT_it_raca_DF |>
+  tibble::rownames_to_column("Itinerários Agregados")
+
+porc_FGT_IT_it_raca <- janitor::adorn_percentages(
+  freq_FGT_IT_it_raca_DF,
+  "row"
+)
+
+porc_FGT_IT_it_raca_DF <- as.data.frame.matrix(porc_FGT_IT_it_raca)
+
+
+cont_FGT_IT_it_raca <- freq_FGT_IT_it_raca_DF |>
+  left_join(
+    by = "Itinerários Agregados",
+    porc_FGT_IT_it_raca_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Itinerários em Categorias Agregadas x Dependência Administrativa
+freq_FGT_IT_it_dep <- table(base_FGT_IT$ITINERARIO_CATEG_AGREGADO, base_FGT_IT$TP_DEPENDENCIA)
+freq_FGT_IT_it_dep_DF <- as.data.frame.matrix(freq_FGT_IT_it_dep)
+freq_FGT_IT_it_dep_DF <- freq_FGT_IT_it_dep_DF |>
+  tibble::rownames_to_column("Itinerários Agregados")
+
+porc_FGT_IT_it_dep <- janitor::adorn_percentages(
+  freq_FGT_IT_it_dep_DF,
+  "row"
+)
+
+porc_FGT_IT_it_dep_DF <- as.data.frame.matrix(porc_FGT_IT_it_dep)
+
+
+cont_FGT_IT_it_dep <- freq_FGT_IT_it_dep_DF |>
+  left_join(
+    by = "Itinerários Agregados",
+    porc_FGT_IT_it_dep_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Itinerários em Categorias Agregadas x INSE - numérico
+freq_FGT_IT_it_INSE <- table(base_FGT_IT$ITINERARIO_CATEG_AGREGADO, base_FGT_IT$INSE)
+freq_FGT_IT_it_INSE_DF <- as.data.frame.matrix(freq_FGT_IT_it_INSE)
+freq_FGT_IT_it_INSE_DF <- freq_FGT_IT_it_INSE_DF |>
+  tibble::rownames_to_column("Itinerários Agregados")
+
+porc_FGT_IT_it_INSE <- janitor::adorn_percentages(
+  freq_FGT_IT_it_INSE_DF,
+  "row"
+)
+
+porc_FGT_IT_it_INSE_DF <- as.data.frame.matrix(porc_FGT_IT_it_INSE)
+
+cont_FGT_IT_it_INSE <- freq_FGT_IT_it_INSE_DF |>
+  left_join(
+    by = "Itinerários Agregados",
+    porc_FGT_IT_it_INSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Itinerários em Categorias Agregadas x NSE - categórico
+freq_FGT_IT_it_NSE <- table(base_FGT_IT$ITINERARIO_CATEG_AGREGADO, base_FGT_IT$NSE)
+freq_FGT_IT_it_NSE_DF <- as.data.frame.matrix(freq_FGT_IT_it_NSE)
+freq_FGT_IT_it_NSE_DF <- freq_FGT_IT_it_NSE_DF |>
+  tibble::rownames_to_column("Itinerários Agregados")
+
+porc_FGT_IT_it_NSE <- janitor::adorn_percentages(
+  freq_FGT_IT_it_NSE_DF,
+  "row"
+)
+
+porc_FGT_IT_it_NSE_DF <- as.data.frame.matrix(porc_FGT_IT_it_NSE)
+
+cont_FGT_IT_it_NSE <- freq_FGT_IT_it_NSE_DF |>
+  left_join(
+    by = "Itinerários Agregados",
+    porc_FGT_IT_it_NSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Linguagens X Sexo
+freq_FGT_IT_ling_sexo <- table(base_FGT_IT$IN_ITINERARIO_LING, base_FGT_IT$TP_SEXO)
+freq_FGT_IT_ling_sexo_DF <- as.data.frame.matrix(freq_FGT_IT_ling_sexo)
+freq_FGT_IT_ling_sexo_DF <- freq_FGT_IT_ling_sexo_DF |>
+  tibble::rownames_to_column("Linguagens")
+
+porc_FGT_IT_ling_sexo <- janitor::adorn_percentages(
+  freq_FGT_IT_ling_sexo_DF,
+  "row"
+)
+porc_FGT_IT_ling_sexo_DF <- as.data.frame.matrix(porc_FGT_IT_ling_sexo)
+
+cont_FGT_IT_ling_sexo <- freq_FGT_IT_ling_sexo_DF |>
+  left_join(
+    by = "Linguagens",
+    porc_FGT_IT_ling_sexo_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Linguagens x Raça
+freq_FGT_IT_ling_raca <- table(base_FGT_IT$IN_ITINERARIO_LING, base_FGT_IT$RACA)
+freq_FGT_IT_ling_raca_DF <- as.data.frame.matrix(freq_FGT_IT_ling_raca)
+freq_FGT_IT_ling_raca_DF <- freq_FGT_IT_ling_raca_DF |>
+  tibble::rownames_to_column("Linguagens")
+
+porc_FGT_IT_ling_raca <- janitor::adorn_percentages(
+  freq_FGT_IT_ling_raca_DF,
+  "row"
+)
+porc_FGT_IT_ling_raca_DF <- as.data.frame.matrix(porc_FGT_IT_ling_raca)
+
+cont_FGT_IT_ling_raca <- freq_FGT_IT_ling_raca_DF |>
+  left_join(
+    by = "Linguagens",
+    porc_FGT_IT_ling_raca_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Linguagens x Dependência Administrativa
+freq_FGT_IT_ling_dep <- table(base_FGT_IT$IN_ITINERARIO_LING, base_FGT_IT$TP_DEPENDENCIA)
+freq_FGT_IT_ling_dep_DF <- as.data.frame.matrix(freq_FGT_IT_ling_dep)
+freq_FGT_IT_ling_dep_DF <- freq_FGT_IT_ling_dep_DF |>
+  tibble::rownames_to_column("Linguagens")
+
+porc_FGT_IT_ling_dep <- janitor::adorn_percentages(
+  freq_FGT_IT_ling_dep_DF,
+  "row"
+)
+porc_FGT_IT_ling_dep_DF <- as.data.frame.matrix(porc_FGT_IT_ling_dep)
+
+cont_FGT_IT_ling_dep <- freq_FGT_IT_ling_dep_DF |>
+  left_join(
+    by = "Linguagens",
+    porc_FGT_IT_ling_dep_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Linguagens X INSE num
+freq_FGT_IT_ling_INSE <- table(base_FGT_IT$IN_ITINERARIO_LING, base_FGT_IT$INSE)
+freq_FGT_IT_ling_INSE_DF <- as.data.frame.matrix(freq_FGT_IT_ling_INSE)
+freq_FGT_IT_ling_INSE_DF <- freq_FGT_IT_ling_INSE_DF |>
+  tibble::rownames_to_column("Linguagens")
+
+porc_FGT_IT_ling_INSE <- janitor::adorn_percentages(
+  freq_FGT_IT_ling_INSE_DF,
+  "row"
+)
+porc_FGT_IT_ling_INSE_DF <- as.data.frame.matrix(porc_FGT_IT_ling_INSE)
+
+cont_FGT_IT_ling_INSE <- freq_FGT_IT_ling_INSE_DF |>
+  left_join(
+    by = "Linguagens",
+    porc_FGT_IT_ling_INSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Linguagens X nse 
+freq_FGT_IT_ling_NSE <- table(base_FGT_IT$IN_ITINERARIO_LING, base_FGT_IT$NSE)
+freq_FGT_IT_ling_NSE_DF <- as.data.frame.matrix(freq_FGT_IT_ling_NSE)
+freq_FGT_IT_ling_NSE_DF <- freq_FGT_IT_ling_NSE_DF |>
+  tibble::rownames_to_column("Linguagens")
+
+porc_FGT_IT_ling_NSE <- janitor::adorn_percentages(
+  freq_FGT_IT_ling_NSE_DF,
+  "row"
+)
+porc_FGT_IT_ling_NSE_DF <- as.data.frame.matrix(porc_FGT_IT_ling_NSE)
+
+cont_FGT_IT_ling_NSE <- freq_FGT_IT_ling_NSE_DF |>
+  left_join(
+    by = "Linguagens",
+    porc_FGT_IT_ling_NSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Matematica x Sexo
+freq_FGT_IT_mat_sexo <- table(base_FGT_IT$IN_ITINERARIO_MATE, base_FGT_IT$TP_SEXO)
+freq_FGT_IT_mat_sexo_DF <- as.data.frame.matrix(freq_FGT_IT_mat_sexo)
+freq_FGT_IT_mat_sexo_DF <- freq_FGT_IT_mat_sexo_DF |>
+  tibble::rownames_to_column("Matemática")
+
+porc_FGT_IT_mat_sexo <- janitor::adorn_percentages(
+  freq_FGT_IT_mat_sexo_DF,
+  "row"
+)
+porc_FGT_IT_mat_sexo_DF <- as.data.frame.matrix(porc_FGT_IT_mat_sexo)
+
+cont_FGT_IT_mat_sexo <- freq_FGT_IT_mat_sexo_DF |>
+  left_join(
+    by = "Matemática",
+    porc_FGT_IT_mat_sexo_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Matematica x Raça
+freq_FGT_IT_mat_raca <- table(base_FGT_IT$IN_ITINERARIO_MATE, base_FGT_IT$RACA)
+freq_FGT_IT_mat_raca_DF <- as.data.frame.matrix(freq_FGT_IT_mat_raca)
+freq_FGT_IT_mat_raca_DF <- freq_FGT_IT_mat_raca_DF |>
+  tibble::rownames_to_column("Matemática")
+
+porc_FGT_IT_mat_raca <- janitor::adorn_percentages(
+  freq_FGT_IT_mat_raca_DF,
+  "row"
+)
+porc_FGT_IT_mat_raca_DF <- as.data.frame.matrix(porc_FGT_IT_mat_raca)
+
+cont_FGT_IT_mat_raca <- freq_FGT_IT_mat_raca_DF |>
+  left_join(
+    by = "Matemática",
+    porc_FGT_IT_mat_raca_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Matemática x Dependência Administrativa
+freq_FGT_IT_mate_dep <- table(base_FGT_IT$IN_ITINERARIO_MATE, base_FGT_IT$TP_DEPENDENCIA)
+freq_FGT_IT_mate_dep_DF <- as.data.frame.matrix(freq_FGT_IT_mate_dep)
+freq_FGT_IT_mate_dep_DF <- freq_FGT_IT_mate_dep_DF |>
+  tibble::rownames_to_column("Matemática")
+
+porc_FGT_IT_mate_dep <- janitor::adorn_percentages(
+  freq_FGT_IT_mate_dep_DF,
+  "row"
+)
+porc_FGT_IT_mate_dep_DF <- as.data.frame.matrix(porc_FGT_IT_mate_dep)
+
+cont_FGT_IT_mate_dep <- freq_FGT_IT_mate_dep_DF |>
+  left_join(
+    by = "Matemática",
+    porc_FGT_IT_mate_dep_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Matemática X INSE num
+freq_FGT_IT_mate_INSE <- table(base_FGT_IT$IN_ITINERARIO_MATE, base_FGT_IT$INSE)
+freq_FGT_IT_mate_INSE_DF <- as.data.frame.matrix(freq_FGT_IT_mate_INSE)
+freq_FGT_IT_mate_INSE_DF <- freq_FGT_IT_mate_INSE_DF |>
+  tibble::rownames_to_column("Matemática")
+
+porc_FGT_IT_mate_INSE <- janitor::adorn_percentages(
+  freq_FGT_IT_mate_INSE_DF,
+  "row"
+)
+porc_FGT_IT_mate_INSE_DF <- as.data.frame.matrix(porc_FGT_IT_mate_INSE)
+
+cont_FGT_IT_mate_INSE <- freq_FGT_IT_mate_INSE_DF |>
+  left_join(
+    by = "Matemática",
+    porc_FGT_IT_mate_INSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Matemática X nse 
+freq_FGT_IT_mate_NSE <- table(base_FGT_IT$IN_ITINERARIO_MATE, base_FGT_IT$NSE)
+freq_FGT_IT_mate_NSE_DF <- as.data.frame.matrix(freq_FGT_IT_mate_NSE)
+freq_FGT_IT_mate_NSE_DF <- freq_FGT_IT_mate_NSE_DF |>
+  tibble::rownames_to_column("Matemática")
+
+porc_FGT_IT_mate_NSE <- janitor::adorn_percentages(
+  freq_FGT_IT_mate_NSE_DF,
+  "row"
+)
+porc_FGT_IT_mate_NSE_DF <- as.data.frame.matrix(porc_FGT_IT_mate_NSE)
+
+cont_FGT_IT_mate_NSE <- freq_FGT_IT_mate_NSE_DF |>
+  left_join(
+    by = "Matemática",
+    porc_FGT_IT_mate_NSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Ciências Naturais x Sexo
+freq_FGT_IT_cn_sexo <- table(base_FGT_IT$IN_ITINERARIO_CIEN_NATU, base_FGT_IT$TP_SEXO)
+freq_FGT_IT_cn_sexo_DF <- as.data.frame.matrix(freq_FGT_IT_cn_sexo)
+freq_FGT_IT_cn_sexo_DF <- freq_FGT_IT_cn_sexo_DF |>
+  tibble::rownames_to_column("Ciências Naturais")
+
+porc_FGT_IT_cn_sexo <- janitor::adorn_percentages(
+  freq_FGT_IT_cn_sexo_DF,
+  "row"
+)
+porc_FGT_IT_cn_sexo_DF <- as.data.frame.matrix(porc_FGT_IT_cn_sexo)
+
+cont_FGT_IT_cn_sexo <- freq_FGT_IT_cn_sexo_DF |>
+  left_join(
+    by = "Ciências Naturais",
+    porc_FGT_IT_cn_sexo_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Ciências Naturais x Raça
+freq_FGT_IT_cn_raca <- table(base_FGT_IT$IN_ITINERARIO_CIEN_NATU, base_FGT_IT$RACA)
+freq_FGT_IT_cn_raca_DF <- as.data.frame.matrix(freq_FGT_IT_cn_raca)
+freq_FGT_IT_cn_raca_DF <- freq_FGT_IT_cn_raca_DF |>
+  tibble::rownames_to_column("Ciências Naturais")
+
+porc_FGT_IT_cn_raca <- janitor::adorn_percentages(
+  freq_FGT_IT_cn_raca_DF,
+  "row"
+)
+porc_FGT_IT_cn_raca_DF <- as.data.frame.matrix(porc_FGT_IT_cn_raca)
+
+cont_FGT_IT_cn_raca <- freq_FGT_IT_cn_raca_DF |>
+  left_join(
+    by = "Ciências Naturais",
+    porc_FGT_IT_cn_raca_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Ciências Naturais x Dependência Administrativa
+freq_FGT_IT_cn_dep <- table(base_FGT_IT$IN_ITINERARIO_CIEN_NATU, base_FGT_IT$TP_DEPENDENCIA)
+freq_FGT_IT_cn_dep_DF <- as.data.frame.matrix(freq_FGT_IT_cn_dep)
+freq_FGT_IT_cn_dep_DF <- freq_FGT_IT_cn_dep_DF |>
+  tibble::rownames_to_column("Ciências Naturais")
+
+porc_FGT_IT_cn_dep <- janitor::adorn_percentages(
+  freq_FGT_IT_cn_dep_DF,
+  "row"
+)
+porc_FGT_IT_cn_dep_DF <- as.data.frame.matrix(porc_FGT_IT_cn_dep)
+
+cont_FGT_IT_cn_dep <- freq_FGT_IT_cn_dep_DF |>
+  left_join(
+    by = "Ciências Naturais",
+    porc_FGT_IT_cn_dep_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Ciências Naturais X INSE num
+freq_FGT_IT_cina_INSE <- table(base_FGT_IT$IN_ITINERARIO_CIEN_NATU, base_FGT_IT$INSE)
+freq_FGT_IT_cina_INSE_DF <- as.data.frame.matrix(freq_FGT_IT_cina_INSE)
+freq_FGT_IT_cina_INSE_DF <- freq_FGT_IT_cina_INSE_DF |>
+  tibble::rownames_to_column("Ciências Naturais")
+
+porc_FGT_IT_cina_INSE <- janitor::adorn_percentages(
+  freq_FGT_IT_cina_INSE_DF,
+  "row"
+)
+porc_FGT_IT_cina_INSE_DF <- as.data.frame.matrix(porc_FGT_IT_cina_INSE)
+
+cont_FGT_IT_cina_INSE <- freq_FGT_IT_cina_INSE_DF |>
+  left_join(
+    by = "Ciências Naturais",
+    porc_FGT_IT_cina_INSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Ciências Naturais X nse 
+freq_FGT_IT_cina_NSE <- table(base_FGT_IT$IN_ITINERARIO_CIEN_NATU, base_FGT_IT$NSE)
+freq_FGT_IT_cina_NSE_DF <- as.data.frame.matrix(freq_FGT_IT_cina_NSE)
+freq_FGT_IT_cina_NSE_DF <- freq_FGT_IT_cina_NSE_DF |>
+  tibble::rownames_to_column("Ciências Naturais")
+
+porc_FGT_IT_cina_NSE <- janitor::adorn_percentages(
+  freq_FGT_IT_cina_NSE_DF,
+  "row"
+)
+porc_FGT_IT_cina_NSE_DF <- as.data.frame.matrix(porc_FGT_IT_cina_NSE)
+
+cont_FGT_IT_cina_NSE <- freq_FGT_IT_cina_NSE_DF |>
+  left_join(
+    by = "Ciências Naturais",
+    porc_FGT_IT_cina_NSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Ciências Sociais x Sexo
+freq_FGT_IT_cs_sexo <- table(base_FGT_IT$IN_ITINERARIO_CIEN_SOCI, base_FGT_IT$TP_SEXO)
+freq_FGT_IT_cs_sexo_DF <- as.data.frame.matrix(freq_FGT_IT_cs_sexo)
+freq_FGT_IT_cs_sexo_DF <- freq_FGT_IT_cs_sexo_DF |>
+  tibble::rownames_to_column("Ciências Sociais")
+
+porc_FGT_IT_cs_sexo <- janitor::adorn_percentages(
+  freq_FGT_IT_cs_sexo_DF,
+  "row"
+)
+porc_FGT_IT_cs_sexo_DF <- as.data.frame.matrix(porc_FGT_IT_cs_sexo)
+
+cont_FGT_IT_cs_sexo <- freq_FGT_IT_cs_sexo_DF |>
+  left_join(
+    by = "Ciências Sociais",
+    porc_FGT_IT_cs_sexo_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Ciências Sociais x Raça
+freq_FGT_IT_cs_raca <- table(base_FGT_IT$IN_ITINERARIO_CIEN_SOCI, base_FGT_IT$RACA)
+freq_FGT_IT_cs_raca_DF <- as.data.frame.matrix(freq_FGT_IT_cs_raca)
+freq_FGT_IT_cs_raca_DF <- freq_FGT_IT_cs_raca_DF |>
+  tibble::rownames_to_column("Ciências Sociais")
+
+porc_FGT_IT_cs_raca <- janitor::adorn_percentages(
+  freq_FGT_IT_cs_raca_DF,
+  "row"
+)
+porc_FGT_IT_cs_raca_DF <- as.data.frame.matrix(porc_FGT_IT_cs_raca)
+
+cont_FGT_IT_cs_raca <- freq_FGT_IT_cs_raca_DF |>
+  left_join(
+    by = "Ciências Sociais",
+    porc_FGT_IT_cs_raca_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Ciências Sociais x Dependência Administrativa
+freq_FGT_IT_cs_dep <- table(base_FGT_IT$IN_ITINERARIO_CIEN_SOCI, base_FGT_IT$TP_DEPENDENCIA)
+freq_FGT_IT_cs_dep_DF <- as.data.frame.matrix(freq_FGT_IT_cs_dep)
+freq_FGT_IT_cs_dep_DF <- freq_FGT_IT_cs_dep_DF |>
+  tibble::rownames_to_column("Ciências Sociais")
+
+porc_FGT_IT_cs_dep <- janitor::adorn_percentages(
+  freq_FGT_IT_cs_dep_DF,
+  "row"
+)
+porc_FGT_IT_cs_dep_DF <- as.data.frame.matrix(porc_FGT_IT_cs_dep)
+
+cont_FGT_IT_cs_dep <- freq_FGT_IT_cs_dep_DF |>
+  left_join(
+    by = "Ciências Sociais",
+    porc_FGT_IT_cs_dep_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Ciências Sociais X INSE num
+freq_FGT_IT_ciso_INSE <- table(base_FGT_IT$IN_ITINERARIO_CIEN_SOCI, base_FGT_IT$INSE)
+freq_FGT_IT_ciso_INSE_DF <- as.data.frame.matrix(freq_FGT_IT_ciso_INSE)
+freq_FGT_IT_ciso_INSE_DF <- freq_FGT_IT_ciso_INSE_DF |>
+  tibble::rownames_to_column("Ciências Sociais")
+
+porc_FGT_IT_ciso_INSE <- janitor::adorn_percentages(
+  freq_FGT_IT_ciso_INSE_DF,
+  "row"
+)
+porc_FGT_IT_ciso_INSE_DF <- as.data.frame.matrix(porc_FGT_IT_ciso_INSE)
+
+cont_FGT_IT_ciso_INSE <- freq_FGT_IT_ciso_INSE_DF |>
+  left_join(
+    by = "Ciências Sociais",
+    porc_FGT_IT_ciso_INSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Ciências Sociais X nse 
+freq_FGT_IT_ciso_NSE <- table(base_FGT_IT$IN_ITINERARIO_CIEN_SOCI, base_FGT_IT$NSE)
+freq_FGT_IT_ciso_NSE_DF <- as.data.frame.matrix(freq_FGT_IT_ciso_NSE)
+freq_FGT_IT_ciso_NSE_DF <- freq_FGT_IT_ciso_NSE_DF |>
+  tibble::rownames_to_column("Ciências Sociais")
+
+porc_FGT_IT_ciso_NSE <- janitor::adorn_percentages(
+  freq_FGT_IT_ciso_NSE_DF,
+  "row"
+)
+porc_FGT_IT_ciso_NSE_DF <- as.data.frame.matrix(porc_FGT_IT_ciso_NSE)
+
+cont_FGT_IT_ciso_NSE <- freq_FGT_IT_ciso_NSE_DF |>
+  left_join(
+    by = "Ciências Sociais",
+    porc_FGT_IT_ciso_NSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Técnico-Prof x Sexo
+freq_FGT_IT_tp_sexo <- table(base_FGT_IT$IN_ITINERARIO_TECN_PROF, base_FGT_IT$TP_SEXO)
+freq_FGT_IT_tp_sexo_DF <- as.data.frame.matrix(freq_FGT_IT_tp_sexo)
+freq_FGT_IT_tp_sexo_DF <- freq_FGT_IT_tp_sexo_DF |>
+  tibble::rownames_to_column("Técnico-Profissional")
+
+porc_FGT_IT_tp_sexo <- janitor::adorn_percentages(
+  freq_FGT_IT_tp_sexo_DF,
+  "row"
+)
+porc_FGT_IT_tp_sexo_DF <- as.data.frame.matrix(porc_FGT_IT_tp_sexo)
+
+cont_FGT_IT_tp_sexo <- freq_FGT_IT_tp_sexo_DF |>
+  left_join(
+    by = "Técnico-Profissional",
+    porc_FGT_IT_tp_sexo_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Técnico-Prof x Raça
+freq_FGT_IT_tp_raca <- table(base_FGT_IT$IN_ITINERARIO_TECN_PROF, base_FGT_IT$RACA)
+freq_FGT_IT_tp_raca_DF <- as.data.frame.matrix(freq_FGT_IT_tp_raca)
+freq_FGT_IT_tp_raca_DF <- freq_FGT_IT_tp_raca_DF |>
+  tibble::rownames_to_column("Técnico-Profissional")
+
+porc_FGT_IT_tp_raca <- janitor::adorn_percentages(
+  freq_FGT_IT_tp_raca_DF,
+  "row"
+)
+porc_FGT_IT_tp_raca_DF <- as.data.frame.matrix(porc_FGT_IT_tp_raca)
+
+cont_FGT_IT_tp_raca <- freq_FGT_IT_tp_raca_DF |>
+  left_join(
+    by = "Técnico-Profissional",
+    porc_FGT_IT_tp_raca_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Técnico_profissional x Dependência Administrativa
+freq_FGT_IT_tp_dep <- table(base_FGT_IT$IN_ITINERARIO_TECN_PROF, base_FGT_IT$TP_DEPENDENCIA)
+freq_FGT_IT_tp_dep_DF <- as.data.frame.matrix(freq_FGT_IT_tp_dep)
+freq_FGT_IT_tp_dep_DF <- freq_FGT_IT_tp_dep_DF |>
+  tibble::rownames_to_column("Técnico-Profissional")
+
+porc_FGT_IT_tp_dep <- janitor::adorn_percentages(
+  freq_FGT_IT_tp_dep_DF,
+  "row"
+)
+porc_FGT_IT_tp_dep_DF <- as.data.frame.matrix(porc_FGT_IT_tp_dep)
+
+cont_FGT_IT_tp_dep <- freq_FGT_IT_tp_dep_DF |>
+  left_join(
+    by = "Técnico-Profissional",
+    porc_FGT_IT_tp_dep_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Técnico-Profissional X INSE num
+freq_FGT_IT_tp_INSE <- table(base_FGT_IT$IN_ITINERARIO_TECN_PRO, base_FGT_IT$INSE)
+freq_FGT_IT_tp_INSE_DF <- as.data.frame.matrix(freq_FGT_IT_tp_INSE)
+freq_FGT_IT_tp_INSE_DF <- freq_FGT_IT_tp_INSE_DF |>
+  tibble::rownames_to_column("Técnico-Profissional")
+
+porc_FGT_IT_tp_INSE <- janitor::adorn_percentages(
+  freq_FGT_IT_tp_INSE_DF,
+  "row"
+)
+porc_FGT_IT_tp_INSE_DF <- as.data.frame.matrix(porc_FGT_IT_tp_INSE)
+
+cont_FGT_IT_tp_INSE <- freq_FGT_IT_tp_INSE_DF |>
+  left_join(
+    by = "Técnico-Profissional",
+    porc_FGT_IT_tp_INSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# Técnico-Profissional X nse 
+freq_FGT_IT_tp_NSE <- table(base_FGT_IT$IN_ITINERARIO_TECN_PROF, base_FGT_IT$NSE)
+freq_FGT_IT_tp_NSE_DF <- as.data.frame.matrix(freq_FGT_IT_tp_NSE)
+freq_FGT_IT_tp_NSE_DF <- freq_FGT_IT_tp_NSE_DF |>
+  tibble::rownames_to_column("Técnico-Profissional")
+
+porc_FGT_IT_tp_NSE <- janitor::adorn_percentages(
+  freq_FGT_IT_tp_NSE_DF,
+  "row"
+)
+porc_FGT_IT_tp_NSE_DF <- as.data.frame.matrix(porc_FGT_IT_tp_NSE)
+
+cont_FGT_IT_tp_NSE <- freq_FGT_IT_tp_NSE_DF |>
+  left_join(
+    by = "Técnico-Profissional",
+    porc_FGT_IT_tp_NSE_DF,
+    suffix = c("_N", "_porc")
+  )
+
+
+# -------------------------------------------------------------------------
+# DESCRITIVAS DOS CRUZAMENTOS DAS BASES
+# -------------------------------------------------------------------------
+
+# ------------------------------------------------------------
+# 5. Estatísticas descritivas – geral
+# ------------------------------------------------------------
+
+# Frequência absoluta
+freq_3ano_enem <- table(base_3ano$fez_enem)
+freq_3ano_sup <- table(base_3ano$censo_superior)
+freq_FGT_IT_enem <- table (base_FGT_IT$fez_enem)
+freq_FGT_IT_sup <- table (base_FGT_IT$censo_superior)
+
+# Proporção
+prop_3ano_enem <- prop.table(freq_3ano_enem)
+prop_3ano_sup <- prop.table(freq_3ano_sup)
+prop_FGT_IT_enem <- prop.table (freq_FGT_IT_enem)
+prop_FGT_IT_sup <- prop.table(freq_FGT_IT_sup)
+
+freq_3ano_enem
+prop_3ano_enem
+freq_3ano_sup
+prop_3ano_sup
+freq_FGT_IT_enem
+prop_FGT_IT_enem
+freq_FGT_IT_sup
+prop_FGT_IT_sup
+
+
+# TABELAS TOTAIS
+#Base: base_3ano_ENEM_sup
+tab_3ano_ENEM <- data.frame(
+  Variável = "Fez ENEM",
+  Categoria = names(freq_3ano_enem),
+  Frequência = as.vector(freq_3ano_enem),
+  Percentual = round(as.vector(prop_3ano_enem)*100,2)
+)
+
+tab_3ano_sup <- data.frame(
+  Variável = "Ingressou em IES",
+  Categoria = names(freq_3ano_sup),
+  Frequência = as.vector(freq_3ano_sup),
+  Percentual = round(as.vector(prop_3ano_sup)*100,2)
+)
+# Juntando tudo em uma mesma tabela
+tabela_descritiva_geral_3ano <- bind_rows(
+  tab_3ano_ENEM,
+  tab_3ano_sup
+) %>%
+  select(Variável, Categoria, Frequência, Percentual)
+
+# Base: FGT_IT
+tabela_FGT_IT_ENEM <- data.frame(
+  Variável = "Fez ENEM",
+  Categoria = names(freq_FGT_IT_enem),
+  Frequência = as.vector(freq_FGT_IT_enem),
+  Percentual = round(as.vector(prop_FGT_IT_enem)*100,2)
+)
+
+tabela_FGT_IT_sup <- data.frame(
+  Variável = "Fez ENEM",
+  Categoria = names(freq_FGT_IT_sup),
+  Frequência = as.vector(freq_FGT_IT_sup),
+  Percentual = round(as.vector(prop_FGT_IT_sup)*100,2)
+)
+
+tabela_descritiva_geral_FGT_IT <- bind_rows(
+  tabela_FGT_IT_ENEM,
+  tabela_FGT_IT_sup
+) %>%
+  select(Variável, Categoria, Frequência, Percentual)
+
+
+# ============= #
+# CONTINGÊNCIAS #
+# ============= #
+
+
+# ENEM
+
+# base_3ano
+
+# Entrada X TP_Estrutura_Curricular
+freq_3ano_enem_estrut <- table(base_3ano$fez_enem, base_3ano$TP_ESTRUTURA_CURRICULAR)
+freq_3ano_enem_estrut_DF <- as.data.frame.matrix(freq_3ano_enem_estrut)
+freq_3ano_enem_estrut_DF <- freq_3ano_enem_estrut_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_enem_estrut <- janitor::adorn_percentages(
+  freq_3ano_enem_estrut_DF,
+  "row"
+)
+porc_3ano_enem_estrut_DF <- as.data.frame.matrix(porc_3ano_enem_estrut)
+
+cont_3ano_enem_estrut <- freq_3ano_enem_estrut_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_enem_estrut_DF,
+    suffix = c("_N", "_porc")
+)
+
+# Entrada x Iitinerários Agregados
+freq_3ano_enem_it_agreg <- table(base_3ano$fez_enem, base_3ano$ITINERARIO_CATEG_AGREGADO)
+freq_3ano_enem_it_agreg_DF <- as.data.frame.matrix(freq_3ano_enem_it_agreg)
+freq_3ano_enem_it_agreg_DF <- freq_3ano_enem_it_agreg_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_enem_it_agreg <- janitor::adorn_percentages(
+  freq_3ano_enem_it_agreg_DF,
+  "row"
+)
+porc_3ano_enem_it_agreg_DF <- as.data.frame.matrix(porc_3ano_enem_it_agreg)
+
+cont_3ano_enem_it_agreg <- freq_3ano_enem_it_agreg_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_enem_it_agreg_DF,
+    suffix = c("_N_it_agreg", "_porc_it_agreg")
+  )
+
+# Entrada x Sexo
+freq_3ano_enem_sexo <- table(base_3ano$fez_enem, base_3ano$TP_SEXO)
+freq_3ano_enem_sexo_DF <- as.data.frame.matrix(freq_3ano_enem_sexo)
+freq_3ano_enem_sexo_DF <- freq_3ano_enem_sexo_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_enem_sexo <- janitor::adorn_percentages(
+  freq_3ano_enem_sexo_DF,
+  "row"
+)
+porc_3ano_enem_sexo_DF <- as.data.frame.matrix(porc_3ano_enem_sexo)
+
+cont_3ano_enem_sexo <- freq_3ano_enem_sexo_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_enem_sexo_DF,
+    suffix = c("_N_sexo", "_porc_sexo"))
+
+
+# Entrada x Raça
+freq_3ano_enem_raca <- table(base_3ano$fez_enem, base_3ano$RACA)
+freq_3ano_enem_raca_DF <- as.data.frame.matrix(freq_3ano_enem_raca)
+freq_3ano_enem_raca_DF <- freq_3ano_enem_raca_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_enem_raca <- janitor::adorn_percentages(
+  freq_3ano_enem_raca_DF,
+  "row"
+)
+porc_3ano_enem_raca_DF <- as.data.frame.matrix(porc_3ano_enem_raca)
+
+cont_3ano_enem_raca <- freq_3ano_enem_raca_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_enem_raca_DF,
+    suffix = c("_N_raca", "_porc_raca")
+  )
+
+# Entrada x Dependência Administrativa
+freq_3ano_enem_dep <- table(base_3ano$fez_enem, base_3ano$TP_DEPENDENCIA)
+freq_3ano_enem_dep_DF <- as.data.frame.matrix(freq_3ano_enem_dep)
+freq_3ano_enem_dep_DF <- freq_3ano_enem_dep_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_enem_dep <- janitor::adorn_percentages(
+  freq_3ano_enem_dep_DF,
+  "row"
+)
+porc_3ano_enem_dep_DF <- as.data.frame.matrix(porc_3ano_enem_dep)
+
+cont_3ano_enem_dep <- freq_3ano_enem_dep_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_enem_dep_DF,
+    suffix = c("_N_dep", "_porc_dep")
+  )
+
+
+# Entrada x INSE numérico
+freq_3ano_enem_INSE <- table(base_3ano$fez_enem, base_3ano$INSE)
+freq_3ano_enem_INSE_DF <- as.data.frame.matrix(freq_3ano_enem_INSE)
+freq_3ano_enem_INSE_DF <- freq_3ano_enem_INSE_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_enem_INSE <- janitor::adorn_percentages(
+  freq_3ano_enem_INSE_DF,
+  "row"
+)
+porc_3ano_enem_INSE_DF <- as.data.frame.matrix(porc_3ano_enem_INSE)
+
+cont_3ano_enem_INSE <- freq_3ano_enem_INSE_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_enem_INSE_DF,
+    suffix = c("_N_INSE", "_porc_INSE")
+  )
+
+# Entrada x NSE
+freq_3ano_enem_NSE <- table(base_3ano$fez_enem, base_3ano$NSE)
+freq_3ano_enem_NSE_DF <- as.data.frame.matrix(freq_3ano_enem_NSE)
+freq_3ano_enem_NSE_DF <- freq_3ano_enem_NSE_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_enem_NSE <- janitor::adorn_percentages(
+  freq_3ano_enem_NSE_DF,
+  "row"
+)
+porc_3ano_enem_NSE_DF <- as.data.frame.matrix(porc_3ano_enem_NSE)
+
+cont_3ano_enem_NSE <- freq_3ano_enem_NSE_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_enem_NSE_DF,
+    suffix = c("_N_NSE", "_porc_NSE")
+  )
+
+# BASE: FGT_IT
+
+# 1. ENEM
+# Entrada x Dummy Ling
+freq_FGT_IT_enem_ling <- table(base_FGT_IT$fez_enem, base_FGT_IT$IN_ITINERARIO_LING)
+freq_FGT_IT_enem_ling_DF <- as.data.frame.matrix(freq_FGT_IT_enem_ling)
+freq_FGT_IT_enem_ling_DF <- freq_FGT_IT_enem_ling_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_FGT_IT_enem_ling <- janitor::adorn_percentages(
+  freq_FGT_IT_enem_ling_DF,
+  "row"
+)
+porc_FGT_IT_enem_ling_DF <- as.data.frame.matrix(porc_FGT_IT_enem_ling)
+
+cont_FGT_IT_enem_ling <- freq_FGT_IT_enem_ling_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_FGT_IT_enem_ling_DF,
+    suffix = c("_N_LING", "_porc_LING")
+  )
+
+# Entrada x Dummy Mate
+freq_FGT_IT_enem_mate <- table(base_FGT_IT$fez_enem, base_FGT_IT$IN_ITINERARIO_MATE)
+freq_FGT_IT_enem_mate_DF <- as.data.frame.matrix(freq_FGT_IT_enem_mate)
+freq_FGT_IT_enem_mate_DF <- freq_FGT_IT_enem_mate_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_FGT_IT_enem_mate <- janitor::adorn_percentages(
+  freq_FGT_IT_enem_mate_DF,
+  "row"
+)
+porc_FGT_IT_enem_mate_DF <- as.data.frame.matrix(porc_FGT_IT_enem_mate)
+
+cont_FGT_IT_enem_mate <- freq_FGT_IT_enem_mate_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_FGT_IT_enem_mate_DF,
+    suffix = c("_N_mate", "_porc_mate")
+  )
+
+# Entrada x Dummy Ciências Naturais
+freq_FGT_IT_enem_cina <- table(base_FGT_IT$fez_enem, base_FGT_IT$IN_ITINERARIO_CIEN_NATU)
+freq_FGT_IT_enem_cina_DF <- as.data.frame.matrix(freq_FGT_IT_enem_cina)
+freq_FGT_IT_enem_cina_DF <- freq_FGT_IT_enem_cina_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_FGT_IT_enem_cina <- janitor::adorn_percentages(
+  freq_FGT_IT_enem_cina_DF,
+  "row"
+)
+porc_FGT_IT_enem_cina_DF <- as.data.frame.matrix(porc_FGT_IT_enem_cina)
+
+cont_FGT_IT_enem_cina <- freq_FGT_IT_enem_cina_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_FGT_IT_enem_cina_DF,
+    suffix = c("_N_cina", "_porc_cina")
+  )
+
+# Entrada x Dummy Ciências Sociais
+freq_FGT_IT_enem_ciso <- table(base_FGT_IT$fez_enem, base_FGT_IT$IN_ITINERARIO_CIEN_SOCI)
+freq_FGT_IT_enem_ciso_DF <- as.data.frame.matrix(freq_FGT_IT_enem_ciso)
+freq_FGT_IT_enem_ciso_DF <- freq_FGT_IT_enem_ciso_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_FGT_IT_enem_ciso <- janitor::adorn_percentages(
+  freq_FGT_IT_enem_ciso_DF,
+  "row"
+)
+porc_FGT_IT_enem_ciso_DF <- as.data.frame.matrix(porc_FGT_IT_enem_ciso)
+
+cont_FGT_IT_enem_ciso <- freq_FGT_IT_enem_ciso_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_FGT_IT_enem_ciso_DF,
+    suffix = c("_N_ciso", "_porc_ciso")
+  )
+
+# Entrada X Dummy Técnico Profissional
+freq_FGT_IT_enem_tecprof <- table(base_FGT_IT$fez_enem, base_FGT_IT$IN_ITINERARIO_TECN_PROF)
+freq_FGT_IT_enem_tecprof_DF <- as.data.frame.matrix(freq_FGT_IT_enem_tecprof)
+freq_FGT_IT_enem_tecprof_DF <- freq_FGT_IT_enem_tecprof_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_FGT_IT_enem_tecprof <- janitor::adorn_percentages(
+  freq_FGT_IT_enem_tecprof_DF,
+  "row"
+)
+porc_FGT_IT_enem_tecprof_DF <- as.data.frame.matrix(porc_FGT_IT_enem_tecprof)
+
+cont_FGT_IT_enem_tecprof <- freq_FGT_IT_enem_tecprof_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_FGT_IT_enem_tecprof_DF,
+    suffix = c("_N_tecprof", "_porc_tecprof")
+  )
+
+
+
+# 2. Censo Superior
+
+# Base_3ano
+
+freq_3ano_sup_estrut <- table(base_3ano$censo_superior, base_3ano$TP_ESTRUTURA_CURRICULAR)
+freq_3ano_sup_estrut_DF <- as.data.frame.matrix(freq_3ano_sup_estrut)
+freq_3ano_sup_estrut_DF <- freq_3ano_sup_estrut_DF |>
+  tibble::rownames_to_column("Ingressou em IES")
+
+porc_3ano_sup_estrut <- janitor::adorn_percentages(
+  freq_3ano_sup_estrut_DF,
+  "row"
+)
+porc_3ano_sup_estrut_DF <- as.data.frame.matrix(porc_3ano_sup_estrut)
+
+cont_3ano_sup_estrut <- freq_3ano_sup_estrut_DF |>
+  left_join(
+    by = "Ingressou em IES",
+    porc_3ano_sup_estrut_DF,
+    suffix = c("_N", "_porc")
+  )
+
+# Entrada x Iitinerários Agregados
+freq_3ano_sup_it_agreg <- table(base_3ano$censo_superior, base_3ano$ITINERARIO_CATEG_AGREGADO)
+freq_3ano_sup_it_agreg_DF <- as.data.frame.matrix(freq_3ano_sup_it_agreg)
+freq_3ano_sup_it_agreg_DF <- freq_3ano_sup_it_agreg_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_sup_it_agreg <- janitor::adorn_percentages(
+  freq_3ano_sup_it_agreg_DF,
+  "row"
+)
+porc_3ano_sup_it_agreg_DF <- as.data.frame.matrix(porc_3ano_sup_it_agreg)
+
+cont_3ano_sup_it_agreg <- freq_3ano_sup_it_agreg_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_sup_it_agreg_DF,
+    suffix = c("_N_it_agreg", "_porc_it_agreg")
+  )
+
+# Entrada x Sexo
+freq_3ano_sup_sexo <- table(base_3ano$censo_superior, base_3ano$TP_SEXO)
+freq_3ano_sup_sexo_DF <- as.data.frame.matrix(freq_3ano_sup_sexo)
+freq_3ano_sup_sexo_DF <- freq_3ano_sup_sexo_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_sup_sexo <- janitor::adorn_percentages(
+  freq_3ano_sup_sexo_DF,
+  "row"
+)
+porc_3ano_sup_sexo_DF <- as.data.frame.matrix(porc_3ano_sup_sexo)
+
+cont_3ano_sup_sexo <- freq_3ano_sup_sexo_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_sup_sexo_DF,
+    suffix = c("_N_sexo", "_porc_sexo"))
+
+
+# Entrada x Raça
+freq_3ano_sup_raca <- table(base_3ano$censo_superior, base_3ano$RACA)
+freq_3ano_sup_raca_DF <- as.data.frame.matrix(freq_3ano_sup_raca)
+freq_3ano_sup_raca_DF <- freq_3ano_sup_raca_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_sup_raca <- janitor::adorn_percentages(
+  freq_3ano_sup_raca_DF,
+  "row"
+)
+porc_3ano_sup_raca_DF <- as.data.frame.matrix(porc_3ano_sup_raca)
+
+cont_3ano_sup_raca <- freq_3ano_sup_raca_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_sup_raca_DF,
+    suffix = c("_N_raca", "_porc_raca")
+  )
+
+# Entrada x Dependência Administrativa
+freq_3ano_sup_dep <- table(base_3ano$censo_superior, base_3ano$TP_DEPENDENCIA)
+freq_3ano_sup_dep_DF <- as.data.frame.matrix(freq_3ano_sup_dep)
+freq_3ano_sup_dep_DF <- freq_3ano_sup_dep_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_sup_dep <- janitor::adorn_percentages(
+  freq_3ano_sup_dep_DF,
+  "row"
+)
+porc_3ano_sup_dep_DF <- as.data.frame.matrix(porc_3ano_sup_dep)
+
+cont_3ano_sup_dep <- freq_3ano_sup_dep_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_sup_dep_DF,
+    suffix = c("_N_dep", "_porc_dep")
+  )
+
+
+# Entrada x INSE numérico
+freq_3ano_sup_INSE <- table(base_3ano$censo_superior, base_3ano$INSE)
+freq_3ano_sup_INSE_DF <- as.data.frame.matrix(freq_3ano_sup_INSE)
+freq_3ano_sup_INSE_DF <- freq_3ano_sup_INSE_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_sup_INSE <- janitor::adorn_percentages(
+  freq_3ano_sup_INSE_DF,
+  "row"
+)
+porc_3ano_sup_INSE_DF <- as.data.frame.matrix(porc_3ano_sup_INSE)
+
+cont_3ano_sup_INSE <- freq_3ano_sup_INSE_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_sup_INSE_DF,
+    suffix = c("_N_INSE", "_porc_INSE")
+  )
+
+# Entrada x NSE
+freq_3ano_sup_NSE <- table(base_3ano$censo_superior, base_3ano$NSE)
+freq_3ano_sup_NSE_DF <- as.data.frame.matrix(freq_3ano_sup_NSE)
+freq_3ano_sup_NSE_DF <- freq_3ano_sup_NSE_DF |>
+  tibble::rownames_to_column("Fez ENEM")
+
+porc_3ano_sup_NSE <- janitor::adorn_percentages(
+  freq_3ano_sup_NSE_DF,
+  "row"
+)
+porc_3ano_sup_NSE_DF <- as.data.frame.matrix(porc_3ano_sup_NSE)
+
+cont_3ano_sup_NSE <- freq_3ano_sup_NSE_DF |>
+  left_join(
+    by = "Fez ENEM",
+    porc_3ano_sup_NSE_DF,
+    suffix = c("_N_NSE", "_porc_NSE")
+  )
+
+
+
+# Entrada x Dummy Ling
+freq_FGT_IT_sup_ling <- table(base_FGT_IT$censo_superior, base_FGT_IT$IN_ITINERARIO_LING)
+freq_FGT_IT_sup_ling_DF <- as.data.frame.matrix(freq_FGT_IT_sup_ling)
+freq_FGT_IT_sup_ling_DF <- freq_FGT_IT_sup_ling_DF |>
+  tibble::rownames_to_column("Ingressou em IES")
+
+porc_FGT_IT_sup_ling <- janitor::adorn_percentages(
+  freq_FGT_IT_sup_ling_DF,
+  "row"
+)
+porc_FGT_IT_sup_ling_DF <- as.data.frame.matrix(porc_FGT_IT_sup_ling)
+
+cont_FGT_IT_sup_ling <- freq_FGT_IT_sup_ling_DF |>
+  left_join(
+    by = "Ingressou em IES",
+    porc_FGT_IT_sup_ling_DF,
+    suffix = c("_N_LING", "_porc_LING")
+  )
+
+# Entrada x Dummy Mate
+freq_FGT_IT_sup_mate <- table(base_FGT_IT$censo_superior, base_FGT_IT$IN_ITINERARIO_MATE)
+freq_FGT_IT_sup_mate_DF <- as.data.frame.matrix(freq_FGT_IT_sup_mate)
+freq_FGT_IT_sup_mate_DF <- freq_FGT_IT_sup_mate_DF |>
+  tibble::rownames_to_column("Ingressou em IES")
+
+porc_FGT_IT_sup_mate <- janitor::adorn_percentages(
+  freq_FGT_IT_sup_mate_DF,
+  "row"
+)
+porc_FGT_IT_sup_mate_DF <- as.data.frame.matrix(porc_FGT_IT_sup_mate)
+
+cont_FGT_IT_sup_mate <- freq_FGT_IT_sup_mate_DF |>
+  left_join(
+    by = "Ingressou em IES",
+    porc_FGT_IT_sup_mate_DF,
+    suffix = c("_N_mate", "_porc_mate")
+  )
+
+# Entrada x Dummy Ciências Naturais
+freq_FGT_IT_sup_cina <- table(base_FGT_IT$censo_superior, base_FGT_IT$IN_ITINERARIO_CIEN_NATU)
+freq_FGT_IT_sup_cina_DF <- as.data.frame.matrix(freq_FGT_IT_sup_cina)
+freq_FGT_IT_sup_cina_DF <- freq_FGT_IT_sup_cina_DF |>
+  tibble::rownames_to_column("Ingressou em IES")
+
+porc_FGT_IT_sup_cina <- janitor::adorn_percentages(
+  freq_FGT_IT_sup_cina_DF,
+  "row"
+)
+porc_FGT_IT_sup_cina_DF <- as.data.frame.matrix(porc_FGT_IT_sup_cina)
+
+cont_FGT_IT_sup_cina <- freq_FGT_IT_sup_cina_DF |>
+  left_join(
+    by = "Ingressou em IES",
+    porc_FGT_IT_sup_cina_DF,
+    suffix = c("_N_cina", "_porc_cina")
+  )
+
+# Entrada x Dummy Ciências Sociais
+freq_FGT_IT_sup_ciso <- table(base_FGT_IT$censo_superior, base_FGT_IT$IN_ITINERARIO_CIEN_SOCI)
+freq_FGT_IT_sup_ciso_DF <- as.data.frame.matrix(freq_FGT_IT_sup_ciso)
+freq_FGT_IT_sup_ciso_DF <- freq_FGT_IT_sup_ciso_DF |>
+  tibble::rownames_to_column("Ingressou em IES")
+
+porc_FGT_IT_sup_ciso <- janitor::adorn_percentages(
+  freq_FGT_IT_sup_ciso_DF,
+  "row"
+)
+porc_FGT_IT_sup_ciso_DF <- as.data.frame.matrix(porc_FGT_IT_sup_ciso)
+
+cont_FGT_IT_sup_ciso <- freq_FGT_IT_sup_ciso_DF |>
+  left_join(
+    by = "Ingressou em IES",
+    porc_FGT_IT_sup_ciso_DF,
+    suffix = c("_N_ciso", "_porc_ciso")
+  )
+
+# Entrada x Dummy Integrado
+freq_FGT_IT_sup_inte <- table(base_FGT_IT$censo_superior, base_FGT_IT$IN_ITINERARIO_INTE)
+freq_FGT_IT_sup_inte_DF <- as.data.frame.matrix(freq_FGT_IT_sup_inte)
+freq_FGT_IT_sup_inte_DF <- freq_FGT_IT_sup_inte_DF |>
+  tibble::rownames_to_column("Ingressou em IES")
+
+porc_FGT_IT_sup_inte <- janitor::adorn_percentages(
+  freq_FGT_IT_sup_inte_DF,
+  "row"
+)
+porc_FGT_IT_sup_inte_DF <- as.data.frame.matrix(porc_FGT_IT_sup_inte)
+
+cont_FGT_IT_sup_inte <- freq_FGT_IT_sup_inte_DF |>
+  left_join(
+    by = "Ingressou em IES",
+    porc_FGT_IT_sup_inte_DF,
+    suffix = c("_N_inte", "_porc_inte")
+  )
+
+# Entrada X Dummy Técnico Profissional
+freq_FGT_IT_sup_tecprof <- table(base_FGT_IT$censo_superior, base_FGT_IT$IN_ITINERARIO_TECN_PROF)
+freq_FGT_IT_sup_tecprof_DF <- as.data.frame.matrix(freq_FGT_IT_sup_tecprof)
+freq_FGT_IT_sup_tecprof_DF <- freq_FGT_IT_sup_tecprof_DF |>
+  tibble::rownames_to_column("Ingressou em IES")
+
+porc_FGT_IT_sup_tecprof <- janitor::adorn_percentages(
+  freq_FGT_IT_sup_tecprof_DF,
+  "row"
+)
+porc_FGT_IT_sup_tecprof_DF <- as.data.frame.matrix(porc_FGT_IT_sup_tecprof)
+
+cont_FGT_IT_sup_tecprof <- freq_FGT_IT_sup_tecprof_DF |>
+  left_join(
+    by = "Ingressou em IES",
+    porc_FGT_IT_sup_tecprof_DF,
+    suffix = c("_N_tecprof", "_porc_tecprof")
+  )
+
+

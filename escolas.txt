@@ -1,0 +1,134 @@
+# Carolina Bueno Stefani / SEDAP
+# Script: Importação e tratamento da base de dados 
+# Base do Censo Escolar - escola - 2023
+# Data: 22 de janeiro de 2025
+# Objetivo: importar a base de escola do censo básico de 2023 e tratar as variáveis para manuseio
+
+# ------------------------------------------------------------
+# Pacotes
+# ------------------------------------------------------------
+library(tidyverse)
+library(ggplot2)
+library(rio)
+library(psych)
+library(descr)
+library(patchwork)
+library(sjPlot)
+library(foreign)
+library(effects)
+library(gridExtra)
+library(reshape2)
+library(dplyr)
+library(tidyr)
+library(scales)
+library(ggpubr)
+library(data.table)
+library(bit64)
+library(dplyr)
+library(psych)
+library(ggplot2)
+library(writexl)
+
+# ------------------------------------------------------------
+# Limpando a memória
+# ------------------------------------------------------------
+rm(list = ls())
+
+# ------------------------------------------------------------
+# Importando a base de dados
+# ------------------------------------------------------------
+
+# Define o diretório do pesquisador
+# OBS: Verifique a letra do drive mapeado (ex: "T:")
+base_mat_itinerario_escola <- fread("B:/CENSO_ESCOLAR/BAS_MATRICULA/BAS_MATRICULA_2023.csv", sep = ";")
+head(censoEscolar_matrícula_2023)
+
+# Exportar base seccionada para o diretório do pesquisador
+setwd("T:/")
+
+# ------------------------------------------------------------
+# 1 Seleção das variáveis de interesse
+# ------------------------------------------------------------
+
+# Filtrando pelo estado de SP, estrutura curricular e etapa de ensino (somente aluno do 3º ano)
+mydata <- base_mat_itinerario_escola %>%
+  filter(CO_UF %in% c("35"),
+         TP_ESTRUTURA_CURRICULAR %in% c("1", "2", "3"),
+         TP_ETAPA_ENSINO %in% c("27", "32"))
+
+
+# Garantindo que é data.table
+if(!"data.table" %in%
+   class(mydata)) {
+  library(data.table)
+  setDT(mydata)
+}  
+
+vars_itinerarios <- c(
+  "IN_ITINERARIO_LING",
+  "IN_ITINERARIO_MATE",
+  "IN_ITINERARIO_CIEN_NATU",
+  "IN_ITINERARIO_CIEN_SOCI",
+  "IN_ITINERARIO_TECN_PROF",
+  "IN_ITINERARIO_INTE"
+)
+
+# agregação alunos -> escola
+itinerarios_escola <- mydata %>%
+  group_by(CO_ENTIDADE) %>%
+  summarise(
+    across(
+      all_of(vars_itinerarios),
+      ~ as.integer(any(.x == 1, na.rm = TRUE))
+    ),
+    .groups = "drop"
+  )
+  
+  
+
+# selecionando as variáveis para criar uma tabela de escolas e dummies somente
+tabela_escola_itinerarios_dummy <- itinerarios_escola %>%
+  select(
+    CO_ENTIDADE,
+    IN_ITINERARIO_LING,
+    IN_ITINERARIO_MATE,
+    IN_ITINERARIO_CIEN_NATU,
+    IN_ITINERARIO_CIEN_SOCI,
+    IN_ITINERARIO_TECN_PROF,
+    IN_ITINERARIO_INTE
+  )
+tabela_final <- itinerarios_escola %>%
+  select(
+    CO_ENTIDADE,
+    IN_ITINERARIO_LING,
+    IN_ITINERARIO_MATE,
+    IN_ITINERARIO_CIEN_NATU,
+    IN_ITINERARIO_CIEN_SOCI,
+    IN_ITINERARIO_TECN_PROF,
+    IN_ITINERARIO_INTE
+  )
+
+# Garantindo que é data.table
+if(!"data.table" %in%
+   class(tabela_final)) {
+  library(data.table)
+  setDT(tabela_final)
+}  
+
+# Criar variável combinada - itinerario_categ
+tabela_final[, ITINERARIO_CATEG := apply(.SD, 1, function(x) {
+  ativos <- vars_itinerarios[x == 1]
+  if (length(ativos) == 0) return("Nenhum")
+  if (length(ativos) == length(vars_itinerarios)) return("NA")
+  paste(gsub("IN_ITINERARIO_", "", ativos), collapse = " + ")
+}), .SDcols = vars_itinerarios]
+
+# Selecionando comente a variável combinada
+tabela_escola_itinerarios_combinados <- tabela_final %>%
+  select(
+    CO_ENTIDADE,
+    ITINERARIO_CATEG
+  )
+
+write.csv2(tabela_escola_itinerarios_dummy, "2_tabelas//tabela_escola_itinerarios_dummy.csv", row.names = FALSE)
+write.csv2(tabela_escola_itinerarios_combinados, "2_tabelas//tabela_escola_itinerarios_combinados.csv", row.names = FALSE)

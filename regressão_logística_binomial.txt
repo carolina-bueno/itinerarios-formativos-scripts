@@ -1,0 +1,4238 @@
+# ------------------------------------------------------------------------------------------------------------------- 
+# Carolina Bueno Stefani
+# Modelos de regressão logística binária 
+# Censo Escolar - Saeb - Enem - Censo Ensino Superior
+# Base: todos os alunos do 3º ano do EM cuja escola tem INSE no SAEB
+# -------------------------------------------------------------------------------------------------------------------
+rm(list = ls())
+
+
+# ------------------------------------------------------------
+# Pacotes
+# ------------------------------------------------------------
+library(tidyverse)
+library(ggplot2)
+library(rio)
+library(car)
+library(descr)
+library(patchwork)
+library(sjPlot)
+library(foreign)
+library(effects)
+library(gridExtra)
+library(reshape2)
+library(dplyr)
+library(tidyr)
+library(scales)
+library(ggpubr)
+library(data.table)
+library(bit64)
+library(psych)
+library(writexl)
+library(margins)
+library(sandwich)
+library(broom)
+library(stringr)
+library(readr)
+library(marginaleffects)
+
+# ==== #
+# ENEM #
+# ==== #
+
+# ============================= #
+# MODELO: ITINERÁRIO SIM OU NÃO #
+# ============================= #
+# ============================================================
+# 1. PREPARAÇÃO DA BASE — MODELO ITINERÁRIO (SIM/NÃO)
+# ============================================================
+# Importar as bases
+base_3ano_inse <- read.csv2("0_data/base_3ano_inse.csv")
+
+dados <- base_3ano_inse
+
+dados <- dados %>%
+  rename(itinerario = TP_ESTRUTURA_CURRICULAR)
+
+
+dados <- dados %>%
+  mutate(
+    fez_enem = as.integer(fez_enem),
+    
+    
+    # Transformar em fator
+    itinerario = relevel(factor(itinerario), ref = "FGT_IT"),
+    
+    # Controles
+    TP_SEXO = relevel(factor(TP_SEXO), ref = "Feminino"),
+    
+    TP_COR_RACA = case_when(
+      TP_COR_RACA %in% c("Preta","Parda","Indígena") ~ "PPI",
+      TP_COR_RACA == "Branca" ~ "Branca",
+      TRUE ~ NA_character_
+    ),
+    TP_COR_RACA = factor(TP_COR_RACA, levels = c("Branca","PPI")),
+    
+    TP_DEPENDENCIA = relevel(factor(TP_DEPENDENCIA),
+                             ref = "Estadual"),
+    
+    TP_LOCALIZACAO = relevel(factor(TP_LOCALIZACAO), ref = "Urbana"),
+    NSE = relevel(factor(NSE), ref = "Baixo (I-IV)")
+  ) %>%
+  filter(!is.na(TP_COR_RACA),
+         !is.na(NSE))
+
+
+table(dados$itinerario,dados$TP_SEXO)
+table(dados$itinerario,dados$TP_COR_RACA)
+table(dados$itinerario,dados$TP_DEPENDENCIA)
+table(dados$itinerario,dados$TP_LOCALIZACAO)
+table(dados$itinerario,dados$NSE)
+# ============================================================
+# 2. MODELOS — ITINERÁRIO (SIM/NÃO)
+# ============================================================
+
+modelo_dummy_base <- glm(
+  fez_enem ~
+    itinerario +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# ------------------------------------------------------------
+# Exportando coeficientes
+# ------------------------------------------------------------
+
+summary_base <- summary(modelo_dummy_base)
+
+coef_base <- as.data.frame(summary_base$coefficients)
+coef_base$Term <- rownames(coef_base)
+
+colnames(coef_base) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_base <- coef_base[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_base <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_base),
+    AIC(modelo_dummy_base),
+    BIC(modelo_dummy_base),
+    as.numeric(logLik(modelo_dummy_base))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × SEXO
+# ============================================================
+modelo_dummy_inter_sexo <- glm(
+  fez_enem ~
+    itinerario * TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_sexo <- summary(modelo_dummy_inter_sexo)
+
+coef_sexo <- as.data.frame(summary_sexo$coefficients)
+coef_sexo$Term <- rownames(coef_sexo)
+
+colnames(coef_sexo) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_sexo <- coef_sexo[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_sexo <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_sexo),
+    AIC(modelo_dummy_inter_sexo),
+    BIC(modelo_dummy_inter_sexo),
+    as.numeric(logLik(modelo_dummy_inter_sexo))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_sexo,
+          "enem/3ano_modelo_itinerario_coef_inter_sexo.csv",
+          row.names = FALSE)
+write.csv2(info_sexo,
+          "enem/3ano_modelo_itinerario_info_inter_sexo.csv",
+          row.names = FALSE)
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × RACA
+# ============================================================
+modelo_dummy_inter_raca <- glm(
+  fez_enem ~
+    itinerario * TP_COR_RACA +
+    TP_SEXO +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_raca <- summary(modelo_dummy_inter_raca)
+
+coef_raca <- as.data.frame(summary_raca$coefficients)
+coef_raca$Term <- rownames(coef_raca)
+
+colnames(coef_raca) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_raca <- coef_raca[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_raca <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_raca),
+    AIC(modelo_dummy_inter_raca),
+    BIC(modelo_dummy_inter_raca),
+    as.numeric(logLik(modelo_dummy_inter_raca))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_raca,
+          "enem/3ano_modelo_itinerario_coef_inter_raca.csv",
+          row.names = FALSE)
+write.csv2(info_raca,
+          "enem/3ano_modelo_itinerario_info_inter_raca.csv",
+          row.names = FALSE)
+
+# ============================================================
+# INTERAÇÃO — ITINERÁRIO × DEPENDÊNCIA
+# ============================================================
+
+modelo_dummy_inter_dependencia <- glm(
+  fez_enem ~
+    itinerario * TP_DEPENDENCIA +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_dep <- summary(modelo_dummy_inter_dependencia)
+
+coef_dep <- as.data.frame(summary_dep$coefficients)
+coef_dep$Term <- rownames(coef_dep)
+
+colnames(coef_dep) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_dep <- coef_dep[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_dep <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_dependencia),
+    AIC(modelo_dummy_inter_dependencia),
+    BIC(modelo_dummy_inter_dependencia),
+    as.numeric(logLik(modelo_dummy_inter_dependencia))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_dep,
+          "enem/3ano_modelo_itinerario_coef_inter_dep.csv",
+          row.names = FALSE)
+write.csv2(info_dep,
+          "enem/3ano_modelo_itinerario_info_inter_dep.csv",
+          row.names = FALSE)
+
+# ============================================================
+# INTERAÇÃO — ITINERÁRIO × LOCALIZAÇÃO
+# ============================================================
+
+modelo_dummy_inter_localizacao <- glm(
+  fez_enem ~
+    itinerario * TP_LOCALIZACAO +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_loc <- summary(modelo_dummy_inter_localizacao)
+
+coef_loc <- as.data.frame(summary_loc$coefficients)
+coef_loc$Term <- rownames(coef_loc)
+
+colnames(coef_loc) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_loc <- coef_loc[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_loc <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_localizacao),
+    AIC(modelo_dummy_inter_localizacao),
+    BIC(modelo_dummy_inter_localizacao),
+    as.numeric(logLik(modelo_dummy_inter_localizacao))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_loc,
+          "enem/3ano_modelo_itinerario_coef_inter_loc.csv",
+          row.names = FALSE)
+write.csv2(info_loc,
+          "enem/3ano_modelo_itinerario_info_inter_loc.csv",
+          row.names = FALSE)
+
+# ============================================================
+# INTERAÇÃO — ITINERÁRIO × NSE
+# ============================================================
+modelo_dummy_inter_nse <- glm(
+  fez_enem ~
+    itinerario * NSE +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO,
+  data = dados,
+  family = binomial
+)
+
+summary_nse <- summary(modelo_dummy_inter_nse)
+
+coef_nse <- as.data.frame(summary_nse$coefficients)
+coef_nse$Term <- rownames(coef_nse)
+
+colnames(coef_nse) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_nse <- coef_nse[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_nse <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_nse),
+    AIC(modelo_dummy_inter_nse),
+    BIC(modelo_dummy_inter_nse),
+    as.numeric(logLik(modelo_dummy_inter_nse))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_nse,
+          "enem/3ano_modelo_itinerario_coef_inter_nse.csv",
+          row.names = FALSE)
+write.csv2(info_nse,
+          "enem/3ano_modelo_itinerario_info_inter_nse.csv",
+          row.names = FALSE)
+
+
+# ============================================================
+# ANOVA — TESTE DE INTERAÇÃO (ITINERÁRIO SIM/NÃO)
+# ============================================================
+
+# Lista com modelos de interação já estimados
+modelos_inter <- list(
+  TP_SEXO = modelo_dummy_inter_sexo,
+  TP_RACA = modelo_dummy_inter_raca,
+  TP_DEPENDENCIA = modelo_dummy_inter_dependencia,
+  TP_LOCALIZACAO = modelo_dummy_inter_localizacao,
+  NSE = modelo_dummy_inter_nse
+)
+
+# Função de teste LR
+testa_anova <- function(nome_modelo, modelo_inter){
+  
+  teste <- anova(modelo_dummy_base,
+                 modelo_inter,
+                 test = "Chisq")
+  
+  tibble(
+    variavel_interacao = nome_modelo,
+    chi2 = teste$Deviance[2],
+    df = teste$Df[2],
+    p_value = teste$`Pr(>Chi)`[2]
+  )
+}
+
+# Aplicar para todos
+resultado_anova <- bind_rows(
+  mapply(testa_anova,
+         names(modelos_inter),
+         modelos_inter,
+         SIMPLIFY = FALSE)
+)
+
+# Exportar
+write.csv2(resultado_anova,
+          "enem/3ano_modelo_itinerario_ANOVA_interacoes.csv",
+          row.names = FALSE)
+
+print(resultado_anova)
+
+# ========================================
+# Checagens
+# ========================================
+
+vif_base <- vif(modelo_dummy_base)
+
+vif_df <- as.data.frame(vif_base)
+
+write.csv2(vif_df,
+          "enem/3ano_modelo_itinerario_VIF_base.csv",
+          row.names = FALSE)
+# ============================================================
+# 3. ODDS RATIO — MODELO ITINERÁRIO (SIM/NÃO)
+# ============================================================
+
+gera_or_com_ref <- function(modelo, dados){
+  
+  # OR exponenciado
+  or_tab <- tidy(modelo,
+                 conf.int = TRUE,
+                 exponentiate = TRUE) %>%
+    filter(term != "(Intercept)")
+  
+  # Identificar variáveis fator
+  vars_modelo <- all.vars(formula(modelo))[-1]
+  
+  fatores <- vars_modelo[
+    sapply(dados[vars_modelo], is.factor)
+  ]
+  
+  # Inserir linha de referência para cada fator
+  for(v in fatores){
+    
+    ref_cat <- levels(dados[[v]])[1]
+    
+    linha_ref <- tibble(
+      term = paste0(v, " = ", ref_cat, " (ref)"),
+      estimate = 1,
+      conf.low = 1,
+      conf.high = 1
+    )
+    
+    or_tab <- bind_rows(or_tab, linha_ref)
+  }
+  
+  # Ordenar termos
+  or_tab <- or_tab %>%
+    arrange(term)
+  
+  return(or_tab)
+}
+
+# Aplicando ao modelo dummy
+or_dummy_base <- gera_or_com_ref(modelo_dummy_base, dados)
+
+write.csv2(or_dummy_base,
+          "enem/3ano_modelo_itinerario_oddsratio_base.csv",
+          row.names = FALSE)
+
+# ============================================================
+# AME COMPLETO — ITINERÁRIO (SIM/NÃO)
+# ============================================================
+
+vcov_base <- sandwich::vcovHC(modelo_dummy_base, type = "HC1")
+
+ame_geral_base <- margins(
+  modelo_dummy_base,
+  variables = "itinerario",
+  vcov = vcov_base
+)
+
+tabela_ame_base <- summary(ame_geral_base) %>%
+  as_tibble() %>%
+  rename(
+    variavel = factor,
+    AME = AME,
+    SE = SE,
+    z = z,
+    p = p,
+    IC_inf = lower,
+    IC_sup = upper
+  )
+
+write.csv2(tabela_ame_base,
+          "enem/3ano_modelo_itinerario_AME_base.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x SEXO
+# ============================================================
+vcov_sexo <- sandwich::vcovHC(modelo_dummy_inter_sexo, type = "HC1")
+
+ame_sexo <- avg_comparisons(
+  modelo_dummy_inter_sexo,
+  variables = "itinerario",
+  by = "TP_SEXO",
+  vcov = vcov_sexo
+)
+
+tabela_ame_sexo <- ame_sexo |>
+  as_tibble()
+
+print(ame_sexo)
+
+
+write.csv2(tabela_ame_sexo,
+          "enem/3ano_modelo_itinerario_AME_estratificado_sexo.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x RAÇA
+# ============================================================
+vcov_raca <- sandwich::vcovHC(modelo_dummy_inter_raca, type = "HC1")
+
+ame_raca <- avg_comparisons(
+  modelo_dummy_inter_raca,
+  variables = "itinerario",
+  by = "TP_COR_RACA",
+  vcov = vcov_raca
+)
+
+tabela_ame_raca <- ame_raca |>
+  as_tibble() 
+
+
+write.csv2(tabela_ame_raca,
+          "enem/3ano_modelo_itinerario_AME_estratificado_raca.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x DEPENDENCIA
+# ============================================================
+vcov_dependencia <- sandwich::vcovHC(modelo_dummy_inter_dependencia, type = "HC1")
+
+ame_dependencia <- avg_comparisons(
+  modelo_dummy_inter_dependencia,
+  variables = "itinerario",
+  by = "TP_DEPENDENCIA",
+  vcov = vcov_dependencia
+)
+
+tabela_ame_dependencia <- ame_dependencia |>
+  as_tibble() 
+
+
+write.csv2(tabela_ame_dependencia,
+          "enem/3ano_modelo_itinerario_AME_estratificado_dependencia.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x LOCALIZACAO
+# ============================================================
+vcov_localizacao <- sandwich::vcovHC(modelo_dummy_inter_localizacao, type = "HC1")
+
+ame_localizacao <- avg_comparisons(
+  modelo_dummy_inter_localizacao,
+  variables = "itinerario",
+  by = "TP_LOCALIZACAO",
+  vcov = vcov_localizacao
+)
+
+tabela_ame_localizacao <- ame_localizacao |>
+  as_tibble()
+
+write.csv2(tabela_ame_localizacao,
+          "enem/3ano_modelo_itinerario_AME_estratificado_localizacao.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x NSE
+# ============================================================
+vcov_nse <- sandwich::vcovHC(modelo_dummy_inter_nse, type = "HC1")
+
+ame_nse <- avg_comparisons(
+  modelo_dummy_inter_nse,
+  variables = "itinerario",
+  by = "NSE",
+  vcov = vcov_nse
+)
+
+tabela_ame_nse <- ame_nse |>
+  as_tibble()
+
+write.csv2(tabela_ame_nse,
+          "enem/3ano_modelo_itinerario_AME_estratificado_nse.csv")
+
+
+# ============================================================
+# PROBABILIDADE MÉDIA PREDITA — MODELO BASE (DUMMY)
+# ============================================================
+dados$prob_base <- predict(modelo_dummy_base,
+                           type = "response")
+
+prob_media_base <- data.frame(
+  prob_media = mean(dados$prob_base),
+  N = nrow(dados)
+)
+
+write.csv2(prob_media_base,
+          "enem/3ano_modelo_itinerario_prob_media_base.csv",
+          row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO (0 vs 1)
+# ============================================================
+
+valores_itin <- levels(dados$itinerario)
+
+prob_itinerario <- lapply(valores_itin, function(val){
+  
+  dados_temp <- dados
+  dados_temp$itinerario <- val
+  
+  p <- predict(modelo_dummy_base,
+               newdata = dados_temp,
+               type = "response")
+  
+  data.frame(
+    itinerario = val,
+    prob_media = mean(p)
+  )
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itinerario,
+          "enem/3ano_modelo_itinerario_prob_media_por_itinerario.csv",
+          row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × SEXO
+# ============================================================
+
+sexos <- levels(dados$TP_SEXO)
+
+prob_itin_sexo <- lapply(valores_itin, function(val){
+  
+  lapply(sexos, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_SEXO <- g
+    
+    p <- predict(modelo_dummy_inter_sexo,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_sexo,
+          "enem/3ano_modelo_itinerario_prob_media_por_sexo.csv",
+          row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × RAÇA
+# ============================================================
+
+racas <- levels(dados$TP_COR_RACA)
+
+prob_itin_raca <- lapply(valores_itin, function(val){
+  
+  lapply(racas, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_COR_RACA <- g
+    
+    p <- predict(modelo_dummy_inter_raca,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_raca,
+          "enem/3ano_modelo_itinerario_prob_media_por_raca.csv",
+          row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × DEPENDÊNCIA
+# ============================================================
+
+dependencias <- levels(dados$TP_DEPENDENCIA)
+
+prob_itin_dependencia <- lapply(valores_itin, function(val){
+  
+  lapply(dependencias, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_DEPENDENCIA <- g
+    
+    p <- predict(modelo_dummy_inter_dependencia,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_dependencia,
+          "enem/3ano_modelo_itinerario_prob_media_por_dependencia.csv",
+          row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × LOCALIZAÇÃO
+# ============================================================
+
+localizacoes <- levels(dados$TP_LOCALIZACAO)
+
+prob_itin_localizacao <- lapply(valores_itin, function(val){
+  
+  lapply(localizacoes, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_LOCALIZACAO <- g
+    
+    p <- predict(modelo_dummy_inter_localizacao,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_localizacao,
+          "enem/3ano_modelo_itinerario_prob_media_por_localizacao.csv",
+          row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × NSE
+# ============================================================
+
+nse <- levels(dados$NSE)
+
+prob_itin_nse <- lapply(valores_itin, function(val){
+  
+  lapply(nse, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$NSE <- g
+    
+    p <- predict(modelo_dummy_inter_nse,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_nse,
+          "enem/3ano_modelo_itinerario_prob_media_por_nse.csv",
+          row.names = FALSE)
+
+
+# =========================== #
+# MODELO: ITINERÁRIO AGREGADO #
+# =========================== #
+rm(list = ls())
+
+# ============================================================
+# 1. PREPARAÇÃO DA BASE — MODELO ITINERÁRIO COMBINADO
+# ============================================================
+
+# Importar as bases
+base_3ano_inse <- read.csv2("0_data/base_3ano_inse.csv")
+
+dados <- base_3ano_inse
+
+dados <- dados %>%
+  filter(ITINERARIO_CATEG_AGREGADO != "TECN_PROF")
+
+dados <- dados %>%
+  filter(ITINERARIO_CATEG_AGREGADO != "Itinerário Não Especificado")
+
+# >>>>>> DEFINA AQUI A CATEGORIA DE REFERÊNCIA <<<<<<
+categoria_referencia <- "Estudante sem matrícula em IF"
+# Exemplo depois: "LING" ou "LING_MATE"
+
+dados <- dados %>%
+  mutate(
+    fez_enem = as.integer(fez_enem),
+    
+    # Transformar em fator
+    ITINERARIO_CATEG_AGREGADO = factor(ITINERARIO_CATEG_AGREGADO),
+    
+    # Controles
+    TP_SEXO = relevel(factor(TP_SEXO), ref = "Feminino"),
+    
+    TP_COR_RACA = case_when(
+      TP_COR_RACA %in% c("Preta","Parda","Indígena") ~ "PPI",
+      TP_COR_RACA == "Branca" ~ "Branca",
+      TRUE ~ NA_character_
+    ),
+    TP_COR_RACA = factor(TP_COR_RACA, levels = c("Branca","PPI")),
+    
+    TP_DEPENDENCIA = relevel(factor(TP_DEPENDENCIA),
+                             ref = "Estadual"),
+    
+    TP_LOCALIZACAO = relevel(factor(TP_LOCALIZACAO), ref = "Urbana"),
+    NSE = relevel(factor(NSE), ref = "Baixo (I-IV)")
+  ) %>%
+  filter(
+    !is.na(TP_COR_RACA),
+    !is.na(ITINERARIO_CATEG_AGREGADO),
+    !is.na(NSE)
+  )
+
+# ------------------------------------------------------------
+# Definir categoria de referência explicitamente
+# ------------------------------------------------------------
+
+if(!(categoria_referencia %in% levels(dados$ITINERARIO_CATEG_AGREGADO))){
+  stop("A categoria de referência definida não existe na base.")
+}
+
+dados$ITINERARIO_CATEG_AGREGADO <- relevel(
+  dados$ITINERARIO_CATEG_AGREGADO,
+  ref = categoria_referencia
+)
+
+# -----------------------------------------------------------
+# CHECAGENS DE FREQUÊNCIA DAS CATEGORIAS
+# -----------------------------------------------------------
+
+table(dados$ITINERARIO_CATEG_AGREGADO, dados$fez_enem)
+
+freq_itin <- dados %>%
+  group_by(ITINERARIO_CATEG_AGREGADO) %>%
+  summarise(
+    N = n(),
+    eventos = sum(fez_enem == 1),
+    nao_eventos = sum(fez_enem == 0),
+    prop_evento = mean(fez_enem)
+  ) %>%
+  arrange(N)
+
+freq_itin
+
+
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_SEXO)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_COR_RACA)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_DEPENDENCIA)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_LOCALIZACAO)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$NSE)
+
+
+# PREOCUPANTE SE:
+# categoria tiver menos de 100 observações
+# ou menos de 30 eventos (30 pessoas fazendo enem)
+# ou taxa maior de 95% ou menor que 5%
+
+
+# ============================================================
+# 2. MODELOS — ITINERÁRIO COMBINADO
+# ============================================================
+
+# MODELO BASE
+modelo_comb_base <- glm(
+  fez_enem ~
+    ITINERARIO_CATEG_AGREGADO +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# ------------------------------------------------------------
+# Exportando coeficientes
+# ------------------------------------------------------------
+
+summary_base <- summary(modelo_comb_base)
+
+coef_base <- as.data.frame(summary_base$coefficients)
+coef_base$Term <- rownames(coef_base)
+
+colnames(coef_base) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_base <- coef_base[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_base <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_base),
+    AIC(modelo_comb_base),
+    BIC(modelo_comb_base),
+    as.numeric(logLik(modelo_comb_base))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_base,
+           "enem/3ano_modelo_combinado_coef_base.csv",
+           row.names = FALSE)
+
+write.csv2(info_base,
+           "enem/3ano_modelo_combinado_info_base.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × SEXO
+# ============================================================
+modelo_comb_inter_sexo <- glm(
+  fez_enem ~
+    ITINERARIO_CATEG_AGREGADO * TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_sexo <- summary(modelo_comb_inter_sexo)
+
+coef_sexo <- as.data.frame(summary_sexo$coefficients)
+coef_sexo$Term <- rownames(coef_sexo)
+
+colnames(coef_sexo) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_sexo <- coef_sexo[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_sexo <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_inter_sexo),
+    AIC(modelo_comb_inter_sexo),
+    BIC(modelo_comb_inter_sexo),
+    as.numeric(logLik(modelo_comb_inter_sexo))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_sexo,
+           "enem/3ano_modelo_combinado_coef_inter_sexo.csv",
+           row.names = FALSE)
+write.csv2(info_sexo,
+           "enem/3ano_modelo_combinado_info_inter_sexo.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × RAÇA
+# ============================================================
+modelo_comb_inter_raca <- glm(
+  fez_enem ~
+    ITINERARIO_CATEG_AGREGADO * TP_COR_RACA +
+    TP_SEXO +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_raca <- summary(modelo_comb_inter_raca)
+
+coef_raca <- as.data.frame(summary_raca$coefficients)
+coef_raca$Term <- rownames(coef_raca)
+
+colnames(coef_raca) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_raca <- coef_raca[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_raca <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_inter_raca),
+    AIC(modelo_comb_inter_raca),
+    BIC(modelo_comb_inter_raca),
+    as.numeric(logLik(modelo_comb_inter_raca))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_raca,
+           "enem/3ano_modelo_combinado_coef_inter_raca.csv",
+           row.names = FALSE)
+write.csv2(info_raca,
+           "enem/3ano_modelo_combinado_info_inter_raca.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × NSE
+# ============================================================
+modelo_comb_inter_nse <- glm(
+  fez_enem ~
+    ITINERARIO_CATEG_AGREGADO * NSE +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO,
+  data = dados,
+  family = binomial
+)
+
+summary_nse <- summary(modelo_comb_inter_nse)
+
+coef_nse <- as.data.frame(summary_nse$coefficients)
+coef_nse$Term <- rownames(coef_nse)
+
+colnames(coef_nse) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_nse <- coef_nse[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_nse <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_inter_nse),
+    AIC(modelo_comb_inter_nse),
+    BIC(modelo_comb_inter_nse),
+    as.numeric(logLik(modelo_comb_inter_nse))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+
+write.csv2(coef_nse,
+           "enem/3ano_modelo_combinado_coef_inter_nse.csv",
+           row.names = FALSE)
+write.csv2(info_nse,
+           "enem/3ano_modelo_combinado_info_inter_nse.csv",
+           row.names = FALSE)
+
+
+
+# ============================================================
+# ANOVA — TESTE DE INTERAÇÃO (ITINERÁRIO COMBINADO)
+# ============================================================
+
+# Lista com modelos de interação já estimados
+modelos_inter <- list(
+  TP_SEXO = modelo_comb_inter_sexo,
+  TP_RACA = modelo_comb_inter_raca,
+  NSE = modelo_comb_inter_nse
+)
+
+# Função de teste LR
+testa_anova <- function(nome_modelo, modelo_inter){
+  
+  teste <- anova(modelo_comb_base,
+                 modelo_inter,
+                 test = "Chisq")
+  
+  tibble(
+    variavel_interacao = nome_modelo,
+    chi2 = teste$Deviance[2],
+    df = teste$Df[2],
+    p_value = teste$`Pr(>Chi)`[2]
+  )
+}
+
+# Aplicar para todos
+resultado_anova <- bind_rows(
+  mapply(testa_anova,
+         names(modelos_inter),
+         modelos_inter,
+         SIMPLIFY = FALSE)
+)
+
+# Exportar
+
+write.csv2(resultado_anova,
+           "enem/3ano_modelo_combinado_ANOVA_interacoes.csv",
+           row.names = FALSE)
+
+print(resultado_anova)
+
+# ========================================
+# Checagens
+# ========================================
+
+# Verificar multicolinearidade
+
+vif_base <- vif(modelo_comb_base)
+
+vif_df <- as.data.frame(vif_base)
+
+write.csv2(vif_df,
+           "enem/3ano_modelo_combinado_VIF_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# 3. ODDS RATIO — MODELO ITINERÁRIO COMBINADO
+# ============================================================
+
+gera_or_com_ref <- function(modelo, dados){
+  
+  # OR exponenciado
+  or_tab <- tidy(modelo,
+                 conf.int = TRUE,
+                 exponentiate = TRUE) %>%
+    filter(term != "(Intercept)")
+  
+  # Identificar variáveis fator
+  vars_modelo <- all.vars(formula(modelo))[-1]
+  
+  fatores <- vars_modelo[
+    sapply(dados[vars_modelo], is.factor)
+  ]
+  
+  # Inserir linha de referência para cada fator
+  for(v in fatores){
+    
+    ref_cat <- levels(dados[[v]])[1]
+    
+    linha_ref <- tibble(
+      term = paste0(v, " = ", ref_cat, " (ref)"),
+      estimate = 1,
+      conf.low = 1,
+      conf.high = 1
+    )
+    
+    or_tab <- bind_rows(or_tab, linha_ref)
+  }
+  
+  # Ordenar termos
+  or_tab <- or_tab %>%
+    arrange(term)
+  
+  return(or_tab)
+}
+
+# Aplicando ao modelo combinado
+or_comb_base <- gera_or_com_ref(modelo_comb_base, dados)
+
+write.csv2(or_comb_base,
+           "enem/3ano_modelo_combinado_oddsratio_base.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# AME COMPLETO — ITINERÁRIO COMBINADO
+# ============================================================
+vcov_base <- sandwich::vcovHC(modelo_comb_base, type = "HC1")
+
+ame_geral_base <- margins(
+  modelo_comb_base,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  vcov = vcov_base
+)
+
+
+tabela_ame_base <- summary(ame_geral_base) %>%
+  as_tibble() 
+
+write.csv2(tabela_ame_base,
+           "enem/3ano_modelo_combinado_AME_base.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO × SEXO - ERRO: 
+# ============================================================
+vcov_sexo <- sandwich::vcovHC(modelo_comb_inter_sexo, type = "HC1")
+
+ame_sexo <- avg_comparisons(
+  modelo_comb_inter_sexo,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  by = "TP_SEXO",
+  vcov = vcov_sexo
+)
+
+tabela_ame_sexo <- ame_sexo |>
+  as_tibble ()
+
+write.csv2(tabela_ame_sexo,
+           "enem/3ano_modelo_combinado_AME_estratificado_sexo.csv")
+
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO × RAÇA
+# ============================================================
+
+vcov_raca <- sandwich::vcovHC(modelo_comb_inter_raca, type = "HC1")
+
+ame_raca <- avg_comparisons(
+  modelo_comb_inter_raca,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  by = "TP_COR_RACA",
+  vcov = vcov_raca
+)
+
+tabela_ame_raca <- ame_raca |>
+  as_tibble()
+
+write.csv2(tabela_ame_raca,
+           "enem/3ano_modelo_combinado_AME_estratificado_raca.csv")
+
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO × NSE
+# ============================================================
+vcov_nse <- sandwich::vcovHC(modelo_comb_inter_nse, type = "HC1")
+
+ame_nse <- avg_comparisons(
+  modelo_comb_inter_nse,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  by = "NSE",
+  vcov = vcov_nse
+)
+
+tabela_ame_nse <- ame_nse |>
+  as_tibble() 
+
+write.csv2(tabela_ame_nse,
+           "enem/3ano_modelo_combinado_AME_estratificado_nse.csv")
+
+# ============================================================
+# PROBABILIDADE MÉDIA PREDITA — MODELO BASE (COMBINADO)
+# ============================================================
+
+dados$prob_base <- predict(modelo_comb_base,
+                           type = "response")
+
+prob_media_base <- data.frame(
+  prob_media = mean(dados$prob_base),
+  N = nrow(dados)
+)
+
+write.csv2(prob_media_base,
+           "enem/3ano_modelo_combinado_prob_media_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR CATEGORIA — MODELO BASE
+# ============================================================
+
+categorias_itin <- levels(dados$ITINERARIO_CATEG_AGREGADO)
+
+prob_itinerarios <- lapply(categorias_itin, function(cat){
+  
+  dados_temp <- dados
+  dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+  
+  p <- predict(modelo_comb_base,
+               newdata = dados_temp,
+               type = "response")
+  
+  data.frame(
+    categoria = cat,
+    prob_media = mean(p)
+  )
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itinerarios,
+           "enem/3ano_modelo_combinado_prob_media_por_itinerario.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × SEXO
+# ============================================================
+
+categorias_itin <- levels(dados$ITINERARIO_CATEG_AGREGADO)
+sexos <- levels(dados$TP_SEXO)
+
+prob_itin_sexo <- lapply(categorias_itin, function(cat){
+  
+  lapply(sexos, function(g){
+    
+    dados_temp <- dados
+    dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+    dados_temp$TP_SEXO <- g
+    
+    p <- predict(modelo_comb_inter_sexo,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      categoria = cat,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_sexo,
+           "enem/3ano_modelo_combinado_prob_media_por_sexo.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × RAÇA
+# ============================================================
+
+racas <- levels(dados$TP_COR_RACA)
+
+prob_itin_raca <- lapply(categorias_itin, function(cat){
+  
+  lapply(racas, function(g){
+    
+    dados_temp <- dados
+    dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+    dados_temp$TP_COR_RACA <- g
+    
+    p <- predict(modelo_comb_inter_raca,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      categoria = cat,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_raca,
+           "enem/3ano_modelo_combinado_prob_media_por_raca.csv",
+           row.names = FALSE)
+
+# ------------------------------------------------
+# PROBABILIDADE MÉDIA - ITINERARIO X NSE
+# ------------------------------------------------
+
+nse_categoria <- levels(dados$NSE)
+
+prob_itin_nse <- lapply(categorias_itin, function(cat){
+  
+  lapply(nse_categoria, function(g){
+    
+    dados_temp <- dados
+    dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+    dados_temp$NSE <- g
+    
+    p <- predict(modelo_comb_inter_nse,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      categoria = cat,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+
+write.csv2(prob_itin_nse,
+           "enem/3ano_modelo_combinado_prob_media_por_nse.csv",
+           row.names = FALSE)
+
+# =============================== #
+# MODELO COM ITINERARIOS EM DUMMY #
+# =============================== #
+rm(list = ls())
+
+# ============================================================
+# 1. PREPARAÇÃO DA BASE — MODELO ITINERÁRIO COMBINADO
+# ============================================================
+
+# Importar as bases
+base_3ano_inse <- read.csv2("0_data/base_3ano_inse.csv")
+dados <- base_3ano_inse
+
+# ============================================================
+# 1. PREPARAÇÃO DA BASE
+# ============================================================
+dados <- dados %>%
+  mutate(IN_ITINERARIO_SEM = if_else(
+    if_all(IN_ITINERARIO_LING:IN_ITINERARIO_TECN_PROF, ~ . == 0 |is.na(.)),
+    1, 0
+  ))
+
+dados <- dados %>%
+  mutate(
+    fez_enem = as.integer(fez_enem),
+    TP_SEXO = relevel(factor(TP_SEXO), ref = "Feminino"),
+    TP_COR_RACA = case_when(
+      TP_COR_RACA %in% c("Preta","Parda","Indígena") ~ "PPI",
+      TP_COR_RACA == "Branca" ~ "Branca",
+      TRUE ~ NA_character_
+    ),
+    TP_COR_RACA = factor(TP_COR_RACA, levels = c("Branca","PPI")),
+    TP_DEPENDENCIA = relevel(factor(TP_DEPENDENCIA),
+                              ref = "Estadual"),
+    TP_LOCALIZACAO = relevel(factor(TP_LOCALIZACAO), ref = "Urbana"),
+    NSE = relevel(factor(NSE), ref = "Baixo (I-IV)"),
+    IN_ITINERARIO_SEM = as.integer(IN_ITINERARIO_SEM)
+  ) %>%
+  filter(!is.na(TP_COR_RACA),
+         !is.na(NSE))
+
+vars_dummies <- c("IN_ITINERARIO_LING","IN_ITINERARIO_MATE",
+                  "IN_ITINERARIO_CIEN_NATU","IN_ITINERARIO_CIEN_SOCI",
+                  "IN_ITINERARIO_TECN_PROF", "IN_ITINERARIO_SEM")
+
+dados <- dados %>%
+  mutate(across(all_of(vars_dummies),
+                ~ if_else(is.na(.x),0L,as.integer(.x))))
+
+
+# ============================================================
+# 2. MODELOS
+# ============================================================
+
+# MODELO BASE
+modelo_dummies_base <- glm(
+  fez_enem ~
+    IN_ITINERARIO_LING +
+    IN_ITINERARIO_MATE +
+    IN_ITINERARIO_CIEN_NATU +
+    IN_ITINERARIO_CIEN_SOCI +
+    IN_ITINERARIO_TECN_PROF +
+    IN_ITINERARIO_SEM +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# Exportando coeficientes
+summary_base <- summary(modelo_dummies_base)
+print(summary_base)
+
+# Separação quase perfeita 
+# Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) 
+# Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” 
+# Pode haver separação.
+
+coef_base <- as.data.frame(summary_base$coefficients)
+coef_base$Term <- rownames(coef_base)
+
+colnames(coef_base) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_base <- coef_base[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_base <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_base),
+    AIC(modelo_dummies_base),
+    BIC(modelo_dummies_base),
+    as.numeric(logLik(modelo_dummies_base))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_base,
+           "enem/3ano_modelo_dummies_coef_base.csv",
+           row.names = FALSE)
+write.csv2(info_base,
+           "enem/3ano_modelo_dummies_info_base.csv",
+           row.names = FALSE)
+
+# MODELO INTERAÇÃO SEXO
+modelo_dummies_inter_sexo <- glm(
+  fez_enem ~
+    (IN_ITINERARIO_LING +
+       IN_ITINERARIO_MATE +
+       IN_ITINERARIO_CIEN_NATU +
+       IN_ITINERARIO_CIEN_SOCI +
+       IN_ITINERARIO_TECN_PROF +
+       IN_ITINERARIO_SEM) * TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# Exportando
+summary_sexo <- summary(modelo_dummies_inter_sexo)
+
+# Separação quase perfeita # Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) # Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” # Pode haver separação.
+
+coef_sexo <- as.data.frame(summary_sexo$coefficients)
+coef_sexo$Term <- rownames(coef_sexo)
+
+colnames(coef_sexo) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_sexo <- coef_sexo[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_sexo <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_inter_sexo),
+    AIC(modelo_dummies_inter_sexo),
+    BIC(modelo_dummies_inter_sexo),
+    as.numeric(logLik(modelo_dummies_inter_sexo))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_sexo,
+           "enem/3ano_modelo_dummies_coef_inter_sexo.csv",
+           row.names = FALSE)
+write.csv2(info_sexo,
+           "enem/3ano_modelo_dummies_info_inter_sexo.csv",
+           row.names = FALSE)
+
+
+# MODELO INTERAÇÃO RAÇA
+modelo_dummies_inter_raca <- glm(
+  fez_enem ~
+    (IN_ITINERARIO_LING +
+       IN_ITINERARIO_MATE +
+       IN_ITINERARIO_CIEN_NATU +
+       IN_ITINERARIO_CIEN_SOCI +
+       IN_ITINERARIO_TECN_PROF +
+       IN_ITINERARIO_SEM) * TP_COR_RACA +
+    TP_SEXO +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# Exportando
+summary_raca <- summary(modelo_dummies_inter_raca)
+
+# Separação quase perfeita # Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) # Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” # Pode haver separação.
+
+coef_raca <- as.data.frame(summary_raca$coefficients)
+coef_raca$Term <- rownames(coef_raca)
+
+colnames(coef_raca) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_raca <- coef_raca[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_raca <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_inter_raca),
+    AIC(modelo_dummies_inter_raca),
+    BIC(modelo_dummies_inter_raca),
+    as.numeric(logLik(modelo_dummies_inter_raca))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+write.csv2(coef_raca,
+           "enem/3ano_modelo_dummies_coef_inter_raca.csv",
+           row.names = FALSE)
+write.csv2(info_raca,
+           "enem/3ano_modelo_dummies_info_inter_raca.csv",
+           row.names = FALSE)
+
+
+
+# MODELO INTERAÇÃO NSE
+modelo_dummies_inter_nse <- glm(
+  fez_enem ~
+    (IN_ITINERARIO_LING +
+       IN_ITINERARIO_MATE +
+       IN_ITINERARIO_CIEN_NATU +
+       IN_ITINERARIO_CIEN_SOCI +
+       IN_ITINERARIO_TECN_PROF +
+       IN_ITINERARIO_SEM) * NSE +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO,
+  data = dados,
+  family = binomial
+)
+
+# Exportando
+summary_nse <- summary(modelo_dummies_inter_nse)
+
+# Separação quase perfeita # Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) # Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” # Pode haver separação.
+coef_nse <- as.data.frame(summary_nse$coefficients)
+coef_nse$Term <- rownames(coef_nse)
+
+colnames(coef_nse) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_nse <- coef_nse[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_nse <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_inter_nse),
+    AIC(modelo_dummies_inter_nse),
+    BIC(modelo_dummies_inter_nse),
+    as.numeric(logLik(modelo_dummies_inter_nse))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_nse,
+           "enem/3ano_modelo_dummies_coef_inter_nse.csv",
+           row.names = FALSE)
+write.csv2(info_nse,
+           "enem/3ano_modelo_dummies_info_inter_nse.csv",
+           row.names = FALSE)
+
+# ===========================================================
+# ANOVA
+# ===========================================================
+
+# Lista com modelos já estimados
+modelos_inter <- list(
+  TP_SEXO = modelo_dummies_inter_sexo,
+  TP_RACA = modelo_dummies_inter_raca,
+  NSE = modelo_dummies_inter_nse
+)
+
+# Função simples de teste
+testa_anova <- function(nome_modelo, modelo_inter){
+  
+  teste <- anova(modelo_dummies_base,
+                 modelo_inter,
+                 test = "Chisq")
+  
+  tibble(
+    variavel_interacao = nome_modelo,
+    chi2 = teste$Deviance[2],
+    df = teste$Df[2],
+    p_value = teste$`Pr(>Chi)`[2]
+  )
+}
+
+# Aplicar para todos
+resultado_anova <- bind_rows(
+  mapply(testa_anova,
+         names(modelos_inter),
+         modelos_inter,
+         SIMPLIFY = FALSE)
+)
+
+# Exportar
+write.csv2(resultado_anova,
+           "enem/3ano_modelo_dummies_ANOVA_interacoes.csv",
+           row.names = FALSE)
+
+print(resultado_anova)
+
+# ========================================
+# Checagens
+# ========================================
+
+# Verificar multicolinearidade
+
+vif_base <- vif(modelo_dummies_base)
+
+vif_df <- as.data.frame(vif_base)
+
+write.csv2(vif_df,
+           "enem/3ano_modelo_dummies_VIF_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# 3. ODDS RATIO - COM REFERÊNCIAS
+# ============================================================
+gera_or_com_ref <- function(modelo, dados){
+  
+  # OR exponenciado
+  or_tab <- tidy(modelo,
+                 conf.int = TRUE,
+                 exponentiate = TRUE) %>%
+    filter(term != "(Intercept)")
+  
+  # Identificar variáveis fator
+  vars_modelo <- all.vars(formula(modelo))[-1]
+  
+  fatores <- vars_modelo[
+    sapply(dados[vars_modelo], is.factor)
+  ]
+  
+  # Inserir linha de referência para cada fator
+  for(v in fatores){
+    
+    ref_cat <- levels(dados[[v]])[1]
+    
+    linha_ref <- tibble(
+      term = paste0(v, ref_cat),
+      estimate = 1,
+      conf.low = 1,
+      conf.high = 1
+    )
+    
+    or_tab <- bind_rows(or_tab, linha_ref)
+  }
+  
+  # Ordenar termos
+  or_tab <- or_tab %>%
+    arrange(term)
+  
+  return(or_tab)
+}
+
+# Aplicando:
+or_dum_base <- gera_or_com_ref(modelo_dummies_base, dados)
+
+write.csv2(or_dum_base,
+           "enem/3ano_modelo_dummies_oddsratio_base.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# AME COMPLETO 
+# N grande (~300k)
+# ============================================================
+
+# AME GERAL — MODELO BASE
+vcov_base <- sandwich::vcovHC(modelo_dummies_base, type = "HC1")
+
+ame_geral_base <- margins(
+  modelo_dummies_base,
+  vcov = vcov_base
+)
+
+tabela_ame_geral_base <- summary(ame_geral_base) %>%
+  as_tibble() %>%
+  rename(
+    variavel = factor,
+    AME = AME,
+    SE = SE,
+    z = z,
+    p = p,
+    IC_inf = lower,
+    IC_sup = upper
+  )
+
+vars_dummies <- c(
+  "IN_ITINERARIO_LING",
+  "IN_ITINERARIO_MATE",
+  "IN_ITINERARIO_CIEN_NATU",
+  "IN_ITINERARIO_CIEN_SOCI",
+  "IN_ITINERARIO_TECN_PROF",
+  "IN_ITINERARIO_SEM"
+)
+
+tabela_ame_itinerarios_base <- tabela_ame_geral_base %>%
+  filter(variavel %in% vars_dummies)
+
+write.csv2(tabela_ame_itinerarios_base,
+           "enem/3ano_modelo_dummies_AME_base.csv")
+
+
+# AME ESTRATIFICADO — INTERAÇÃO SEXO
+vcov_sexo <- sandwich::vcovHC(modelo_dummies_inter_sexo, type = "HC1")
+
+ame_sexo <- lapply(vars_dummies, function(v){
+  
+  res <- avg_comparisons(
+    modelo_dummies_inter_sexo,
+    variables = v,
+    by = "TP_SEXO",
+    vcov = vcov_sexo
+  )
+  
+}) %>%
+  bind_rows() %>%
+  rename(
+    grupo = TP_SEXO
+  )
+
+write.csv2(ame_sexo,
+           "enem/3ano_modelo_dummies_AME_estratificado_sexo.csv")
+
+# AME ESTRATIFICADO — INTERAÇÃO RAÇA
+vcov_raca <- sandwich::vcovHC(modelo_dummies_inter_raca, type = "HC1")
+
+ame_raca <- lapply(vars_dummies, function(v){
+  
+  res <- avg_comparisons(
+    modelo_dummies_inter_raca,
+    variables = v,
+    by = "TP_COR_RACA",
+    vcov = vcov_raca
+  )
+  
+}) %>%
+  bind_rows() %>%
+  rename(
+    grupo = TP_COR_RACA
+  )
+
+write.csv2(ame_raca,
+           "enem/3ano_modelo_dummies_AME_estratificado_raca.csv")
+
+
+# AME ESTRATIFICADO — INTERAÇÃO NSE
+vcov_nse <- sandwich::vcovHC(modelo_dummies_inter_nse, type = "HC1")
+
+ame_nse <- lapply(vars_dummies, function(v){
+  
+  res <- avg_comparisons(
+    modelo_dummies_inter_nse,
+    variables = v,
+    by = "NSE",
+    vcov = vcov_nse
+  )
+  
+}) %>%
+  bind_rows() %>%
+  rename(
+    grupo = NSE
+  )
+
+write.csv2(ame_nse,
+           "enem/3ano_modelo_dummies_AME_estratificado_nse.csv")
+# ============================================================
+# PROBABILIDADE MÉDIA PREDITA — MODELO BASE
+# ============================================================
+
+dados$prob_base <- predict(modelo_dummies_base,
+                           type = "response")
+
+prob_media_base <- data.frame(
+  prob_media = mean(dados$prob_base),
+  N = nrow(dados)
+)
+
+write.csv2(prob_media_base,
+           "enem/3ano_modelo_dummies_prob_media_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO — MODELO BASE
+# para cada dummy, fixamos ela em 1 e mantem o resto igual
+# ============================================================
+
+prob_itinerarios <- lapply(vars_dummies, function(v){
+  
+  dados_temp <- dados
+  dados_temp[[v]] <- 1
+  
+  p <- predict(modelo_dummies_base,
+               newdata = dados_temp,
+               type = "response")
+  
+  data.frame(
+    itinerario = v,
+    prob_media = mean(p)
+  )
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itinerarios,
+           "enem/3ano_modelo_dummies_prob_media_por_itinerario.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO E SEXO
+# ============================================================
+dados$prob_sexo <- predict(modelo_dummies_inter_sexo,
+                           type = "response")
+
+prob_itin_sexo <- lapply(vars_dummies, function(v){
+  
+  lapply(levels(dados$TP_SEXO), function(g){
+    
+    dados_temp <- dados
+    dados_temp[[v]] <- 1
+    dados_temp$TP_SEXO <- g
+    
+    p <- predict(modelo_dummies_inter_sexo,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = v,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_sexo,
+           "enem/3ano_modelo_dummies_prob_media_por_sexo.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO E RAÇA
+# ============================================================
+
+dados$prob_raca <- predict(modelo_dummies_inter_raca,
+                           type = "response")
+
+prob_itin_raca <- lapply(vars_dummies, function(v){
+  
+  lapply(levels(dados$TP_COR_RACA), function(g){
+    
+    dados_temp <- dados
+    dados_temp[[v]] <- 1
+    dados_temp$TP_COR_RACA <- g
+    
+    p <- predict(modelo_dummies_inter_raca,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = v,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_raca,
+           "enem/3ano_modelo_dummies_prob_media_por_raca.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO E NSE
+# ============================================================
+
+dados$prob_nse <- predict(modelo_dummies_inter_nse,
+                                  type = "response")
+
+prob_itin_nse <- lapply(vars_dummies, function(v){
+  
+  lapply(levels(dados$NSE), function(g){
+    
+    dados_temp <- dados
+    dados_temp[[v]] <- 1
+    dados_temp$NSE <- g
+    
+    p <- predict(modelo_dummies_inter_nse,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = v,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_nse,
+           "enem/3ano_modelo_dummies_prob_media_por_nse.csv",
+           row.names = FALSE)
+
+# ============== #
+# CENSO_SUPERIOR #
+# ============== #
+# ------------------------------------------------------------------------------------------------------------------- 
+# Carolina Bueno Stefani
+# Modelos de regressão logística binária 
+# Censo Escolar - Saeb - Enem - Censo Ensino Superior
+# Base: todos os alunos do 3º ano do EM cuja escola tem INSE no SAEB
+# -------------------------------------------------------------------------------------------------------------------
+rm(list = ls())
+
+
+.libPaths("T:/3. Novos_Pacotes_R")
+.libPaths()
+
+# ------------------------------------------------------------
+# Pacotes
+# ------------------------------------------------------------
+library(tidyverse)
+library(ggplot2)
+library(rio)
+library(car)
+library(descr)
+library(patchwork)
+library(sjPlot)
+library(foreign)
+library(effects)
+library(gridExtra)
+library(reshape2)
+library(dplyr)
+library(tidyr)
+library(scales)
+library(ggpubr)
+library(data.table)
+library(bit64)
+library(psych)
+library(writexl)
+library(margins)
+library(sandwich)
+library(broom)
+library(stringr)
+library(readr)
+library(marginaleffects)
+
+# ============================= #
+# MODELO: ITINERÁRIO SIM OU NÃO #
+# ============================= #
+# ============================================================
+# 1. PREPARAÇÃO DA BASE — MODELO ITINERÁRIO (SIM/NÃO)
+# ============================================================
+# Importar as bases
+base_3ano_inse <- read.csv2("0_data/base_3ano_inse.csv")
+
+dados <- base_3ano_inse
+
+dados <- dados %>%
+  rename(itinerario = TP_ESTRUTURA_CURRICULAR)
+
+
+dados <- dados %>%
+  mutate(
+    censo_superior = as.integer(censo_superior),
+    
+    
+    # Transformar em fator
+    itinerario = relevel(factor(itinerario), ref = "FGT_IT"),
+    
+    # Controles
+    TP_SEXO = relevel(factor(TP_SEXO), ref = "Feminino"),
+    
+    TP_COR_RACA = case_when(
+      TP_COR_RACA %in% c("Preta","Parda","Indígena") ~ "PPI",
+      TP_COR_RACA == "Branca" ~ "Branca",
+      TRUE ~ NA_character_
+    ),
+    TP_COR_RACA = factor(TP_COR_RACA, levels = c("Branca","PPI")),
+    
+    TP_DEPENDENCIA = relevel(factor(TP_DEPENDENCIA),
+                             ref = "Estadual"),
+    
+    TP_LOCALIZACAO = relevel(factor(TP_LOCALIZACAO), ref = "Urbana"),
+    NSE = relevel(factor(NSE), ref = "Baixo (I-IV)")
+  ) %>%
+  filter(!is.na(TP_COR_RACA),
+         !is.na(NSE))
+
+
+table(dados$itinerario,dados$TP_SEXO)
+table(dados$itinerario,dados$TP_COR_RACA)
+table(dados$itinerario,dados$TP_DEPENDENCIA)
+table(dados$itinerario,dados$TP_LOCALIZACAO)
+table(dados$itinerario,dados$NSE)
+
+table(dados$censo_superior,dados$TP_SEXO)
+table(dados$censo_superior,dados$TP_COR_RACA)
+table(dados$censo_superior,dados$TP_DEPENDENCIA)
+table(dados$censo_superior,dados$TP_LOCALIZACAO)
+table(dados$censo_superior,dados$NSE)
+table(dados$censo_superior,dados$itinerario)
+# ============================================================
+# 2. MODELOS — ITINERÁRIO (SIM/NÃO)
+# ============================================================
+
+modelo_dummy_base <- glm(
+  censo_superior ~
+    itinerario +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# ------------------------------------------------------------
+# Exportando coeficientes
+# ------------------------------------------------------------
+
+summary_base <- summary(modelo_dummy_base)
+
+coef_base <- as.data.frame(summary_base$coefficients)
+coef_base$Term <- rownames(coef_base)
+
+colnames(coef_base) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_base <- coef_base[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_base <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_base),
+    AIC(modelo_dummy_base),
+    BIC(modelo_dummy_base),
+    as.numeric(logLik(modelo_dummy_base))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_base,
+           "sup/3ano_modelo_itinerario_coef_base.csv",
+           row.names = FALSE)
+write.csv2(info_base,
+           "sup/3ano_modelo_itinerario_info_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × SEXO
+# ============================================================
+modelo_dummy_inter_sexo <- glm(
+  censo_superior ~
+    itinerario * TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_sexo <- summary(modelo_dummy_inter_sexo)
+
+coef_sexo <- as.data.frame(summary_sexo$coefficients)
+coef_sexo$Term <- rownames(coef_sexo)
+
+colnames(coef_sexo) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_sexo <- coef_sexo[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_sexo <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_sexo),
+    AIC(modelo_dummy_inter_sexo),
+    BIC(modelo_dummy_inter_sexo),
+    as.numeric(logLik(modelo_dummy_inter_sexo))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_sexo,
+           "sup/3ano_modelo_itinerario_coef_inter_sexo.csv",
+           row.names = FALSE)
+write.csv2(info_sexo,
+           "sup/3ano_modelo_itinerario_info_inter_sexo.csv",
+           row.names = FALSE)
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × RACA
+# ============================================================
+modelo_dummy_inter_raca <- glm(
+  censo_superior ~
+    itinerario * TP_COR_RACA +
+    TP_SEXO +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_raca <- summary(modelo_dummy_inter_raca)
+
+coef_raca <- as.data.frame(summary_raca$coefficients)
+coef_raca$Term <- rownames(coef_raca)
+
+colnames(coef_raca) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_raca <- coef_raca[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_raca <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_raca),
+    AIC(modelo_dummy_inter_raca),
+    BIC(modelo_dummy_inter_raca),
+    as.numeric(logLik(modelo_dummy_inter_raca))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_raca,
+           "sup/3ano_modelo_itinerario_coef_inter_raca.csv",
+           row.names = FALSE)
+write.csv2(info_raca,
+           "sup/3ano_modelo_itinerario_info_inter_raca.csv",
+           row.names = FALSE)
+
+# ============================================================
+# INTERAÇÃO — ITINERÁRIO × DEPENDÊNCIA
+# ============================================================
+
+modelo_dummy_inter_dependencia <- glm(
+  censo_superior ~
+    itinerario * TP_DEPENDENCIA +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_dep <- summary(modelo_dummy_inter_dependencia)
+
+coef_dep <- as.data.frame(summary_dep$coefficients)
+coef_dep$Term <- rownames(coef_dep)
+
+colnames(coef_dep) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_dep <- coef_dep[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_dep <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_dependencia),
+    AIC(modelo_dummy_inter_dependencia),
+    BIC(modelo_dummy_inter_dependencia),
+    as.numeric(logLik(modelo_dummy_inter_dependencia))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_dep,
+           "sup/3ano_modelo_itinerario_coef_inter_dep.csv",
+           row.names = FALSE)
+write.csv2(info_dep,
+           "sup/3ano_modelo_itinerario_info_inter_dep.csv",
+           row.names = FALSE)
+
+# ============================================================
+# INTERAÇÃO — ITINERÁRIO × LOCALIZAÇÃO
+# ============================================================
+
+modelo_dummy_inter_localizacao <- glm(
+  censo_superior ~
+    itinerario * TP_LOCALIZACAO +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_loc <- summary(modelo_dummy_inter_localizacao)
+
+coef_loc <- as.data.frame(summary_loc$coefficients)
+coef_loc$Term <- rownames(coef_loc)
+
+colnames(coef_loc) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_loc <- coef_loc[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_loc <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_localizacao),
+    AIC(modelo_dummy_inter_localizacao),
+    BIC(modelo_dummy_inter_localizacao),
+    as.numeric(logLik(modelo_dummy_inter_localizacao))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_loc,
+           "sup/3ano_modelo_itinerario_coef_inter_loc.csv",
+           row.names = FALSE)
+write.csv2(info_loc,
+           "sup/3ano_modelo_itinerario_info_inter_loc.csv",
+           row.names = FALSE)
+
+# ============================================================
+# INTERAÇÃO — ITINERÁRIO × NSE
+# ============================================================
+modelo_dummy_inter_nse <- glm(
+  censo_superior ~
+    itinerario * NSE +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO,
+  data = dados,
+  family = binomial
+)
+
+summary_nse <- summary(modelo_dummy_inter_nse)
+
+coef_nse <- as.data.frame(summary_nse$coefficients)
+coef_nse$Term <- rownames(coef_nse)
+
+colnames(coef_nse) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_nse <- coef_nse[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_nse <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummy_inter_nse),
+    AIC(modelo_dummy_inter_nse),
+    BIC(modelo_dummy_inter_nse),
+    as.numeric(logLik(modelo_dummy_inter_nse))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_nse,
+           "sup/3ano_modelo_itinerario_coef_inter_nse.csv",
+           row.names = FALSE)
+write.csv2(info_nse,
+           "sup/3ano_modelo_itinerario_info_inter_nse.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# ANOVA — TESTE DE INTERAÇÃO (ITINERÁRIO SIM/NÃO)
+# ============================================================
+
+# Lista com modelos de interação já estimados
+modelos_inter <- list(
+  TP_SEXO = modelo_dummy_inter_sexo,
+  TP_RACA = modelo_dummy_inter_raca,
+  TP_DEPENDENCIA = modelo_dummy_inter_dependencia,
+  TP_LOCALIZACAO = modelo_dummy_inter_localizacao,
+  NSE = modelo_dummy_inter_nse
+)
+
+# Função de teste LR
+testa_anova <- function(nome_modelo, modelo_inter){
+  
+  teste <- anova(modelo_dummy_base,
+                 modelo_inter,
+                 test = "Chisq")
+  
+  tibble(
+    variavel_interacao = nome_modelo,
+    chi2 = teste$Deviance[2],
+    df = teste$Df[2],
+    p_value = teste$`Pr(>Chi)`[2]
+  )
+}
+
+# Aplicar para todos
+resultado_anova <- bind_rows(
+  mapply(testa_anova,
+         names(modelos_inter),
+         modelos_inter,
+         SIMPLIFY = FALSE)
+)
+
+# Exportar
+write.csv2(resultado_anova,
+           "sup/3ano_modelo_itinerario_ANOVA_interacoes.csv",
+           row.names = FALSE)
+
+print(resultado_anova)
+
+# ========================================
+# Checagens
+# ========================================
+
+vif_base <- vif(modelo_dummy_base)
+
+vif_df <- as.data.frame(vif_base)
+
+write.csv2(vif_df,
+           "sup/3ano_modelo_itinerario_VIF_base.csv",
+           row.names = FALSE)
+# ============================================================
+# 3. ODDS RATIO — MODELO ITINERÁRIO (SIM/NÃO)
+# ============================================================
+
+gera_or_com_ref <- function(modelo, dados){
+  
+  # OR exponenciado
+  or_tab <- tidy(modelo,
+                 conf.int = TRUE,
+                 exponentiate = TRUE) %>%
+    filter(term != "(Intercept)")
+  
+  # Identificar variáveis fator
+  vars_modelo <- all.vars(formula(modelo))[-1]
+  
+  fatores <- vars_modelo[
+    sapply(dados[vars_modelo], is.factor)
+  ]
+  
+  # Inserir linha de referência para cada fator
+  for(v in fatores){
+    
+    ref_cat <- levels(dados[[v]])[1]
+    
+    linha_ref <- tibble(
+      term = paste0(v, " = ", ref_cat, " (ref)"),
+      estimate = 1,
+      conf.low = 1,
+      conf.high = 1
+    )
+    
+    or_tab <- bind_rows(or_tab, linha_ref)
+  }
+  
+  # Ordenar termos
+  or_tab <- or_tab %>%
+    arrange(term)
+  
+  return(or_tab)
+}
+
+# Aplicando ao modelo dummy
+or_dummy_base <- gera_or_com_ref(modelo_dummy_base, dados)
+
+write.csv2(or_dummy_base,
+           "sup/3ano_modelo_itinerario_oddsratio_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# AME COMPLETO — ITINERÁRIO (SIM/NÃO)
+# ============================================================
+
+vcov_base <- sandwich::vcovHC(modelo_dummy_base, type = "HC1")
+
+ame_geral_base <- margins(
+  modelo_dummy_base,
+  variables = "itinerario",
+  vcov = vcov_base
+)
+
+tabela_ame_base <- summary(ame_geral_base) %>%
+  as_tibble() %>%
+  rename(
+    variavel = factor,
+    AME = AME,
+    SE = SE,
+    z = z,
+    p = p,
+    IC_inf = lower,
+    IC_sup = upper
+  )
+
+write.csv2(tabela_ame_base,
+           "sup/3ano_modelo_itinerario_AME_base.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x SEXO
+# ============================================================
+vcov_sexo <- sandwich::vcovHC(modelo_dummy_inter_sexo, type = "HC1")
+
+ame_sexo <- avg_comparisons(
+  modelo_dummy_inter_sexo,
+  variables = "itinerario",
+  by = "TP_SEXO",
+  vcov = vcov_sexo
+)
+
+tabela_ame_sexo <- ame_sexo |>
+  as_tibble()
+
+print(ame_sexo)
+
+
+write.csv2(tabela_ame_sexo,
+           "sup/3ano_modelo_itinerario_AME_estratificado_sexo.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x RAÇA
+# ============================================================
+vcov_raca <- sandwich::vcovHC(modelo_dummy_inter_raca, type = "HC1")
+
+ame_raca <- avg_comparisons(
+  modelo_dummy_inter_raca,
+  variables = "itinerario",
+  by = "TP_COR_RACA",
+  vcov = vcov_raca
+)
+
+tabela_ame_raca <- ame_raca |>
+  as_tibble() 
+
+
+write.csv2(tabela_ame_raca,
+           "sup/3ano_modelo_itinerario_AME_estratificado_raca.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x DEPENDENCIA
+# ============================================================
+vcov_dependencia <- sandwich::vcovHC(modelo_dummy_inter_dependencia, type = "HC1")
+
+ame_dependencia <- avg_comparisons(
+  modelo_dummy_inter_dependencia,
+  variables = "itinerario",
+  by = "TP_DEPENDENCIA",
+  vcov = vcov_dependencia
+)
+
+tabela_ame_dependencia <- ame_dependencia |>
+  as_tibble() 
+
+
+write.csv2(tabela_ame_dependencia,
+           "sup/3ano_modelo_itinerario_AME_estratificado_dependencia.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x LOCALIZACAO
+# ============================================================
+vcov_localizacao <- sandwich::vcovHC(modelo_dummy_inter_localizacao, type = "HC1")
+
+ame_localizacao <- avg_comparisons(
+  modelo_dummy_inter_localizacao,
+  variables = "itinerario",
+  by = "TP_LOCALIZACAO",
+  vcov = vcov_localizacao
+)
+
+tabela_ame_localizacao <- ame_localizacao |>
+  as_tibble()
+
+write.csv2(tabela_ame_localizacao,
+           "sup/3ano_modelo_itinerario_AME_estratificado_localizacao.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO (SIM/NÃO) x NSE
+# ============================================================
+vcov_nse <- sandwich::vcovHC(modelo_dummy_inter_nse, type = "HC1")
+
+ame_nse <- avg_comparisons(
+  modelo_dummy_inter_nse,
+  variables = "itinerario",
+  by = "NSE",
+  vcov = vcov_nse
+)
+
+tabela_ame_nse <- ame_nse |>
+  as_tibble()
+
+write.csv2(tabela_ame_nse,
+           "sup/3ano_modelo_itinerario_AME_estratificado_nse.csv")
+
+
+# ============================================================
+# PROBABILIDADE MÉDIA PREDITA — MODELO BASE (DUMMY)
+# ============================================================
+dados$prob_base <- predict(modelo_dummy_base,
+                           type = "response")
+
+prob_media_base <- data.frame(
+  prob_media = mean(dados$prob_base),
+  N = nrow(dados)
+)
+
+write.csv2(prob_media_base,
+           "sup/3ano_modelo_itinerario_prob_media_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO (0 vs 1)
+# ============================================================
+
+valores_itin <- levels(dados$itinerario)
+
+prob_itinerario <- lapply(valores_itin, function(val){
+  
+  dados_temp <- dados
+  dados_temp$itinerario <- val
+  
+  p <- predict(modelo_dummy_base,
+               newdata = dados_temp,
+               type = "response")
+  
+  data.frame(
+    itinerario = val,
+    prob_media = mean(p)
+  )
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itinerario,
+           "sup/3ano_modelo_itinerario_prob_media_por_itinerario.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × SEXO
+# ============================================================
+
+sexos <- levels(dados$TP_SEXO)
+
+prob_itin_sexo <- lapply(valores_itin, function(val){
+  
+  lapply(sexos, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_SEXO <- g
+    
+    p <- predict(modelo_dummy_inter_sexo,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_sexo,
+           "sup/3ano_modelo_itinerario_prob_media_por_sexo.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × RAÇA
+# ============================================================
+
+racas <- levels(dados$TP_COR_RACA)
+
+prob_itin_raca <- lapply(valores_itin, function(val){
+  
+  lapply(racas, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_COR_RACA <- g
+    
+    p <- predict(modelo_dummy_inter_raca,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_raca,
+           "sup/3ano_modelo_itinerario_prob_media_por_raca.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × DEPENDÊNCIA
+# ============================================================
+
+dependencias <- levels(dados$TP_DEPENDENCIA)
+
+prob_itin_dependencia <- lapply(valores_itin, function(val){
+  
+  lapply(dependencias, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_DEPENDENCIA <- g
+    
+    p <- predict(modelo_dummy_inter_dependencia,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_dependencia,
+           "sup/3ano_modelo_itinerario_prob_media_por_dependencia.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × LOCALIZAÇÃO
+# ============================================================
+
+localizacoes <- levels(dados$TP_LOCALIZACAO)
+
+prob_itin_localizacao <- lapply(valores_itin, function(val){
+  
+  lapply(localizacoes, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$TP_LOCALIZACAO <- g
+    
+    p <- predict(modelo_dummy_inter_localizacao,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_localizacao,
+           "sup/3ano_modelo_itinerario_prob_media_por_localizacao.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × NSE
+# ============================================================
+
+nse <- levels(dados$NSE)
+
+prob_itin_nse <- lapply(valores_itin, function(val){
+  
+  lapply(nse, function(g){
+    
+    dados_temp <- dados
+    dados_temp$itinerario <- val
+    dados_temp$NSE <- g
+    
+    p <- predict(modelo_dummy_inter_nse,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = val,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_nse,
+           "sup/3ano_modelo_itinerario_prob_media_por_nse.csv",
+           row.names = FALSE)
+
+# =========================== #
+# MODELO: ITINERÁRIO AGREGADO #
+# =========================== #
+rm(list = ls())
+
+# ============================================================
+# 1. PREPARAÇÃO DA BASE — MODELO ITINERÁRIO COMBINADO
+# ============================================================
+
+# Importar as bases
+base_3ano_inse <- read.csv2("0_data/base_3ano_inse.csv")
+
+dados <- base_3ano_inse
+
+dados <- dados %>%
+  filter(ITINERARIO_CATEG_AGREGADO != "TECN_PROF")
+
+dados <- dados %>%
+  filter(ITINERARIO_CATEG_AGREGADO != "Itinerário Não Especificado")
+
+# >>>>>> DEFINA AQUI A CATEGORIA DE REFERÊNCIA <<<<<<
+categoria_referencia <- "Estudante sem matrícula em IF"
+# Exemplo depois: "LING" ou "LING_MATE"
+
+dados <- dados %>%
+  mutate(
+    censo_superior = as.integer(censo_superior),
+    
+    # Transformar em fator
+    ITINERARIO_CATEG_AGREGADO = factor(ITINERARIO_CATEG_AGREGADO),
+    
+    # Controles
+    TP_SEXO = relevel(factor(TP_SEXO), ref = "Feminino"),
+    
+    TP_COR_RACA = case_when(
+      TP_COR_RACA %in% c("Preta","Parda","Indígena") ~ "PPI",
+      TP_COR_RACA == "Branca" ~ "Branca",
+      TRUE ~ NA_character_
+    ),
+    TP_COR_RACA = factor(TP_COR_RACA, levels = c("Branca","PPI")),
+    
+    TP_DEPENDENCIA = relevel(factor(TP_DEPENDENCIA),
+                             ref = "Estadual"),
+    
+    TP_LOCALIZACAO = relevel(factor(TP_LOCALIZACAO), ref = "Urbana"),
+    NSE = relevel(factor(NSE), ref = "Baixo (I-IV)")
+  ) %>%
+  filter(
+    !is.na(TP_COR_RACA),
+    !is.na(ITINERARIO_CATEG_AGREGADO),
+    !is.na(NSE)
+  )
+
+# ------------------------------------------------------------
+# Definir categoria de referência explicitamente
+# ------------------------------------------------------------
+
+if(!(categoria_referencia %in% levels(dados$ITINERARIO_CATEG_AGREGADO))){
+  stop("A categoria de referência definida não existe na base.")
+}
+
+dados$ITINERARIO_CATEG_AGREGADO <- relevel(
+  dados$ITINERARIO_CATEG_AGREGADO,
+  ref = categoria_referencia
+)
+
+# -----------------------------------------------------------
+# CHECAGENS DE FREQUÊNCIA DAS CATEGORIAS
+# -----------------------------------------------------------
+
+table(dados$ITINERARIO_CATEG_AGREGADO, dados$censo_superior)
+
+freq_itin <- dados %>%
+  group_by(ITINERARIO_CATEG_AGREGADO) %>%
+  summarise(
+    N = n(),
+    eventos = sum(censo_superior == 1),
+    nao_eventos = sum(censo_superior == 0),
+    prop_evento = mean(censo_superior)
+  ) %>%
+  arrange(N)
+
+freq_itin
+
+
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_SEXO)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_COR_RACA)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_DEPENDENCIA)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$TP_LOCALIZACAO)
+table(dados$ITINERARIO_CATEG_AGREGADO,dados$NSE)
+
+table(dados$censo_superior,dados$ITINERARIO_CATEG_AGREGADO)
+table(dados$censo_superior,dados$TP_SEXO)
+table(dados$censo_superior,dados$TP_COR_RACA)
+table(dados$censo_superior,dados$TP_DEPENDENCIA)
+table(dados$censo_superior,dados$TP_LOCALIZACAO)
+table(dados$censo_superior,dados$NSE)
+
+
+
+# PREOCUPANTE SE:
+# categoria tiver menos de 100 observações
+# ou menos de 30 eventos (30 pessoas fazendo sup)
+# ou taxa maior de 95% ou menor que 5%
+
+
+# ============================================================
+# 2. MODELOS — ITINERÁRIO COMBINADO
+# ============================================================
+
+# MODELO BASE
+modelo_comb_base <- glm(
+  censo_superior ~
+    ITINERARIO_CATEG_AGREGADO +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# ------------------------------------------------------------
+# Exportando coeficientes
+# ------------------------------------------------------------
+
+summary_base <- summary(modelo_comb_base)
+
+coef_base <- as.data.frame(summary_base$coefficients)
+coef_base$Term <- rownames(coef_base)
+
+colnames(coef_base) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_base <- coef_base[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_base <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_base),
+    AIC(modelo_comb_base),
+    BIC(modelo_comb_base),
+    as.numeric(logLik(modelo_comb_base))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_base,
+           "sup/3ano_modelo_combinado_coef_base.csv",
+           row.names = FALSE)
+
+write.csv2(info_base,
+           "sup/3ano_modelo_combinado_info_base.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × SEXO
+# ============================================================
+modelo_comb_inter_sexo <- glm(
+  censo_superior ~
+    ITINERARIO_CATEG_AGREGADO * TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_sexo <- summary(modelo_comb_inter_sexo)
+
+coef_sexo <- as.data.frame(summary_sexo$coefficients)
+coef_sexo$Term <- rownames(coef_sexo)
+
+colnames(coef_sexo) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_sexo <- coef_sexo[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_sexo <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_inter_sexo),
+    AIC(modelo_comb_inter_sexo),
+    BIC(modelo_comb_inter_sexo),
+    as.numeric(logLik(modelo_comb_inter_sexo))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_sexo,
+           "sup/3ano_modelo_combinado_coef_inter_sexo.csv",
+           row.names = FALSE)
+write.csv2(info_sexo,
+           "sup/3ano_modelo_combinado_info_inter_sexo.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × RAÇA
+# ============================================================
+modelo_comb_inter_raca <- glm(
+  censo_superior ~
+    ITINERARIO_CATEG_AGREGADO * TP_COR_RACA +
+    TP_SEXO +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+summary_raca <- summary(modelo_comb_inter_raca)
+
+coef_raca <- as.data.frame(summary_raca$coefficients)
+coef_raca$Term <- rownames(coef_raca)
+
+colnames(coef_raca) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_raca <- coef_raca[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_raca <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_inter_raca),
+    AIC(modelo_comb_inter_raca),
+    BIC(modelo_comb_inter_raca),
+    as.numeric(logLik(modelo_comb_inter_raca))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_raca,
+           "sup/3ano_modelo_combinado_coef_inter_raca.csv",
+           row.names = FALSE)
+write.csv2(info_raca,
+           "sup/3ano_modelo_combinado_info_inter_raca.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# MODELO INTERAÇÃO — ITINERÁRIO × NSE
+# ============================================================
+modelo_comb_inter_nse <- glm(
+  censo_superior ~
+    ITINERARIO_CATEG_AGREGADO * NSE +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO,
+  data = dados,
+  family = binomial
+)
+
+summary_nse <- summary(modelo_comb_inter_nse)
+
+coef_nse <- as.data.frame(summary_nse$coefficients)
+coef_nse$Term <- rownames(coef_nse)
+
+colnames(coef_nse) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_nse <- coef_nse[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_nse <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_comb_inter_nse),
+    AIC(modelo_comb_inter_nse),
+    BIC(modelo_comb_inter_nse),
+    as.numeric(logLik(modelo_comb_inter_nse))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+
+write.csv2(coef_nse,
+           "sup/3ano_modelo_combinado_coef_inter_nse.csv",
+           row.names = FALSE)
+write.csv2(info_nse,
+           "sup/3ano_modelo_combinado_info_inter_nse.csv",
+           row.names = FALSE)
+
+
+
+# ============================================================
+# ANOVA — TESTE DE INTERAÇÃO (ITINERÁRIO COMBINADO)
+# ============================================================
+
+# Lista com modelos de interação já estimados
+modelos_inter <- list(
+  TP_SEXO = modelo_comb_inter_sexo,
+  TP_RACA = modelo_comb_inter_raca,
+  NSE = modelo_comb_inter_nse
+)
+
+# Função de teste LR
+testa_anova <- function(nome_modelo, modelo_inter){
+  
+  teste <- anova(modelo_comb_base,
+                 modelo_inter,
+                 test = "Chisq")
+  
+  tibble(
+    variavel_interacao = nome_modelo,
+    chi2 = teste$Deviance[2],
+    df = teste$Df[2],
+    p_value = teste$`Pr(>Chi)`[2]
+  )
+}
+
+# Aplicar para todos
+resultado_anova <- bind_rows(
+  mapply(testa_anova,
+         names(modelos_inter),
+         modelos_inter,
+         SIMPLIFY = FALSE)
+)
+
+# Exportar
+
+write.csv2(resultado_anova,
+           "sup/3ano_modelo_combinado_ANOVA_interacoes.csv",
+           row.names = FALSE)
+
+print(resultado_anova)
+
+# ========================================
+# Checagens
+# ========================================
+
+# Verificar multicolinearidade
+
+vif_base <- vif(modelo_comb_base)
+
+vif_df <- as.data.frame(vif_base)
+
+write.csv2(vif_df,
+           "sup/3ano_modelo_combinado_VIF_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# 3. ODDS RATIO — MODELO ITINERÁRIO COMBINADO
+# ============================================================
+
+gera_or_com_ref <- function(modelo, dados){
+  
+  # OR exponenciado
+  or_tab <- tidy(modelo,
+                 conf.int = TRUE,
+                 exponentiate = TRUE) %>%
+    filter(term != "(Intercept)")
+  
+  # Identificar variáveis fator
+  vars_modelo <- all.vars(formula(modelo))[-1]
+  
+  fatores <- vars_modelo[
+    sapply(dados[vars_modelo], is.factor)
+  ]
+  
+  # Inserir linha de referência para cada fator
+  for(v in fatores){
+    
+    ref_cat <- levels(dados[[v]])[1]
+    
+    linha_ref <- tibble(
+      term = paste0(v, " = ", ref_cat, " (ref)"),
+      estimate = 1,
+      conf.low = 1,
+      conf.high = 1
+    )
+    
+    or_tab <- bind_rows(or_tab, linha_ref)
+  }
+  
+  # Ordenar termos
+  or_tab <- or_tab %>%
+    arrange(term)
+  
+  return(or_tab)
+}
+
+# Aplicando ao modelo combinado
+or_comb_base <- gera_or_com_ref(modelo_comb_base, dados)
+
+write.csv2(or_comb_base,
+           "sup/3ano_modelo_combinado_oddsratio_base.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# AME COMPLETO — ITINERÁRIO COMBINADO
+# ============================================================
+vcov_base <- sandwich::vcovHC(modelo_comb_base, type = "HC1")
+
+ame_geral_base <- margins(
+  modelo_comb_base,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  vcov = vcov_base
+)
+
+
+tabela_ame_base <- summary(ame_geral_base) %>%
+  as_tibble() 
+
+write.csv2(tabela_ame_base,
+           "sup/3ano_modelo_combinado_AME_base.csv")
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO × SEXO - 
+# ============================================================
+vcov_sexo <- sandwich::vcovHC(modelo_comb_inter_sexo, type = "HC1")
+
+ame_sexo <- avg_comparisons(
+  modelo_comb_inter_sexo,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  by = "TP_SEXO",
+  vcov = vcov_sexo
+)
+
+tabela_ame_sexo <- ame_sexo |>
+  as_tibble ()
+
+write.csv2(tabela_ame_sexo,
+           "sup/3ano_modelo_combinado_AME_estratificado_sexo.csv")
+
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO × RAÇA
+# ============================================================
+
+vcov_raca <- sandwich::vcovHC(modelo_comb_inter_raca, type = "HC1")
+
+ame_raca <- avg_comparisons(
+  modelo_comb_inter_raca,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  by = "TP_COR_RACA",
+  vcov = vcov_raca
+)
+
+tabela_ame_raca <- ame_raca |>
+  as_tibble()
+
+write.csv2(tabela_ame_raca,
+           "sup/3ano_modelo_combinado_AME_estratificado_raca.csv")
+
+
+# ============================================================
+# AME ESTRATIFICADO — ITINERÁRIO × NSE
+# ============================================================
+vcov_nse <- sandwich::vcovHC(modelo_comb_inter_nse, type = "HC1")
+
+ame_nse <- avg_comparisons(
+  modelo_comb_inter_nse,
+  variables = "ITINERARIO_CATEG_AGREGADO",
+  by = "NSE",
+  vcov = vcov_nse
+)
+
+tabela_ame_nse <- ame_nse |>
+  as_tibble() 
+
+write.csv2(tabela_ame_nse,
+           "sup/3ano_modelo_combinado_AME_estratificado_nse.csv")
+
+# ============================================================
+# PROBABILIDADE MÉDIA PREDITA — MODELO BASE (COMBINADO)
+# ============================================================
+
+dados$prob_base <- predict(modelo_comb_base,
+                           type = "response")
+
+prob_media_base <- data.frame(
+  prob_media = mean(dados$prob_base),
+  N = nrow(dados)
+)
+
+write.csv2(prob_media_base,
+           "sup/3ano_modelo_combinado_prob_media_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR CATEGORIA — MODELO BASE
+# ============================================================
+
+categorias_itin <- levels(dados$ITINERARIO_CATEG_AGREGADO)
+
+prob_itinerarios <- lapply(categorias_itin, function(cat){
+  
+  dados_temp <- dados
+  dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+  
+  p <- predict(modelo_comb_base,
+               newdata = dados_temp,
+               type = "response")
+  
+  data.frame(
+    categoria = cat,
+    prob_media = mean(p)
+  )
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itinerarios,
+           "sup/3ano_modelo_combinado_prob_media_por_itinerario.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × SEXO
+# ============================================================
+
+categorias_itin <- levels(dados$ITINERARIO_CATEG_AGREGADO)
+sexos <- levels(dados$TP_SEXO)
+
+prob_itin_sexo <- lapply(categorias_itin, function(cat){
+  
+  lapply(sexos, function(g){
+    
+    dados_temp <- dados
+    dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+    dados_temp$TP_SEXO <- g
+    
+    p <- predict(modelo_comb_inter_sexo,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      categoria = cat,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_sexo,
+           "sup/3ano_modelo_combinado_prob_media_por_sexo.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA — ITINERÁRIO × RAÇA
+# ============================================================
+
+racas <- levels(dados$TP_COR_RACA)
+
+prob_itin_raca <- lapply(categorias_itin, function(cat){
+  
+  lapply(racas, function(g){
+    
+    dados_temp <- dados
+    dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+    dados_temp$TP_COR_RACA <- g
+    
+    p <- predict(modelo_comb_inter_raca,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      categoria = cat,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_raca,
+           "sup/3ano_modelo_combinado_prob_media_por_raca.csv",
+           row.names = FALSE)
+
+# ------------------------------------------------
+# PROBABILIDADE MÉDIA - ITINERARIO X NSE
+# ------------------------------------------------
+
+nse_categoria <- levels(dados$NSE)
+
+prob_itin_nse <- lapply(categorias_itin, function(cat){
+  
+  lapply(nse_categoria, function(g){
+    
+    dados_temp <- dados
+    dados_temp$ITINERARIO_CATEG_AGREGADO <- cat
+    dados_temp$NSE <- g
+    
+    p <- predict(modelo_comb_inter_nse,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      categoria = cat,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+
+write.csv2(prob_itin_nse,
+           "sup/3ano_modelo_combinado_prob_media_por_nse.csv",
+           row.names = FALSE)
+
+# =============================== #
+# MODELO COM ITINERARIOS EM DUMMY #
+# =============================== #
+rm(list = ls())
+
+# ============================================================
+# 1. PREPARAÇÃO DA BASE — MODELO ITINERÁRIO COMBINADO
+# ============================================================
+
+# Importar as bases
+base_3ano_inse <- read.csv2("0_data/base_3ano_inse.csv")
+dados <- base_3ano_inse
+
+# ============================================================
+# 1. PREPARAÇÃO DA BASE
+# ============================================================
+dados <- dados %>%
+  mutate(IN_ITINERARIO_SEM = if_else(
+    if_all(IN_ITINERARIO_LING:IN_ITINERARIO_TECN_PROF, ~ . == 0 |is.na(.)),
+    1, 0
+  ))
+
+dados <- dados %>%
+  mutate(
+    censo_superior = as.integer(censo_superior),
+    TP_SEXO = relevel(factor(TP_SEXO), ref = "Feminino"),
+    TP_COR_RACA = case_when(
+      TP_COR_RACA %in% c("Preta","Parda","Indígena") ~ "PPI",
+      TP_COR_RACA == "Branca" ~ "Branca",
+      TRUE ~ NA_character_
+    ),
+    TP_COR_RACA = factor(TP_COR_RACA, levels = c("Branca","PPI")),
+    TP_DEPENDENCIA = relevel(factor(TP_DEPENDENCIA),
+                             ref = "Estadual"),
+    TP_LOCALIZACAO = relevel(factor(TP_LOCALIZACAO), ref = "Urbana"),
+    NSE = relevel(factor(NSE), ref = "Baixo (I-IV)"),
+    IN_ITINERARIO_SEM = as.integer(IN_ITINERARIO_SEM)
+  ) %>%
+  filter(!is.na(TP_COR_RACA),
+         !is.na(NSE))
+
+vars_dummies <- c("IN_ITINERARIO_LING","IN_ITINERARIO_MATE",
+                  "IN_ITINERARIO_CIEN_NATU","IN_ITINERARIO_CIEN_SOCI",
+                  "IN_ITINERARIO_TECN_PROF", "IN_ITINERARIO_SEM")
+
+dados <- dados %>%
+  mutate(across(all_of(vars_dummies),
+                ~ if_else(is.na(.x),0L,as.integer(.x))))
+
+
+# ============================================================
+# 2. MODELOS
+# ============================================================
+
+# MODELO BASE
+modelo_dummies_base <- glm(
+  censo_superior ~
+    IN_ITINERARIO_LING +
+    IN_ITINERARIO_MATE +
+    IN_ITINERARIO_CIEN_NATU +
+    IN_ITINERARIO_CIEN_SOCI +
+    IN_ITINERARIO_TECN_PROF +
+    IN_ITINERARIO_SEM +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# Exportando coeficientes
+summary_base <- summary(modelo_dummies_base)
+print(summary_base)
+
+# Separação quase perfeita 
+# Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) 
+# Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” 
+# Pode haver separação.
+
+coef_base <- as.data.frame(summary_base$coefficients)
+coef_base$Term <- rownames(coef_base)
+
+colnames(coef_base) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_base <- coef_base[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_base <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_base),
+    AIC(modelo_dummies_base),
+    BIC(modelo_dummies_base),
+    as.numeric(logLik(modelo_dummies_base))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_base,
+           "sup/3ano_modelo_dummies_coef_base.csv",
+           row.names = FALSE)
+write.csv2(info_base,
+           "sup/3ano_modelo_dummies_info_base.csv",
+           row.names = FALSE)
+
+# MODELO INTERAÇÃO SEXO
+modelo_dummies_inter_sexo <- glm(
+  censo_superior ~
+    (IN_ITINERARIO_LING +
+       IN_ITINERARIO_MATE +
+       IN_ITINERARIO_CIEN_NATU +
+       IN_ITINERARIO_CIEN_SOCI +
+       IN_ITINERARIO_TECN_PROF +
+       IN_ITINERARIO_SEM) * TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# Exportando
+summary_sexo <- summary(modelo_dummies_inter_sexo)
+
+# Separação quase perfeita # Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) # Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” # Pode haver separação.
+
+coef_sexo <- as.data.frame(summary_sexo$coefficients)
+coef_sexo$Term <- rownames(coef_sexo)
+
+colnames(coef_sexo) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_sexo <- coef_sexo[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_sexo <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_inter_sexo),
+    AIC(modelo_dummies_inter_sexo),
+    BIC(modelo_dummies_inter_sexo),
+    as.numeric(logLik(modelo_dummies_inter_sexo))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_sexo,
+           "sup/3ano_modelo_dummies_coef_inter_sexo.csv",
+           row.names = FALSE)
+write.csv2(info_sexo,
+           "sup/3ano_modelo_dummies_info_inter_sexo.csv",
+           row.names = FALSE)
+
+
+# MODELO INTERAÇÃO RAÇA
+modelo_dummies_inter_raca <- glm(
+  censo_superior ~
+    (IN_ITINERARIO_LING +
+       IN_ITINERARIO_MATE +
+       IN_ITINERARIO_CIEN_NATU +
+       IN_ITINERARIO_CIEN_SOCI +
+       IN_ITINERARIO_TECN_PROF +
+       IN_ITINERARIO_SEM) * TP_COR_RACA +
+    TP_SEXO +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO +
+    NSE,
+  data = dados,
+  family = binomial
+)
+
+# Exportando
+summary_raca <- summary(modelo_dummies_inter_raca)
+
+# Separação quase perfeita # Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) # Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” # Pode haver separação.
+
+coef_raca <- as.data.frame(summary_raca$coefficients)
+coef_raca$Term <- rownames(coef_raca)
+
+colnames(coef_raca) <- c("Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)",
+                         "Term")
+
+coef_raca <- coef_raca[, c("Term",
+                           "Estimate",
+                           "Std.Error",
+                           "z.value",
+                           "Pr(>|z|)")]
+
+info_raca <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_inter_raca),
+    AIC(modelo_dummies_inter_raca),
+    BIC(modelo_dummies_inter_raca),
+    as.numeric(logLik(modelo_dummies_inter_raca))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+write.csv2(coef_raca,
+           "sup/3ano_modelo_dummies_coef_inter_raca.csv",
+           row.names = FALSE)
+write.csv2(info_raca,
+           "sup/3ano_modelo_dummies_info_inter_raca.csv",
+           row.names = FALSE)
+
+
+
+# MODELO INTERAÇÃO NSE
+modelo_dummies_inter_nse <- glm(
+  censo_superior ~
+    (IN_ITINERARIO_LING +
+       IN_ITINERARIO_MATE +
+       IN_ITINERARIO_CIEN_NATU +
+       IN_ITINERARIO_CIEN_SOCI +
+       IN_ITINERARIO_TECN_PROF +
+       IN_ITINERARIO_SEM) * NSE +
+    TP_SEXO +
+    TP_COR_RACA +
+    TP_DEPENDENCIA +
+    TP_LOCALIZACAO,
+  data = dados,
+  family = binomial
+)
+
+# Exportando
+summary_nse <- summary(modelo_dummies_inter_nse)
+
+# Separação quase perfeita # Verifique se algum coeficiente está enorme ou com IC absurdamente largo: summary(modelo) # Se aparecer algo como: Estimate muito grande (ex: 15, -20) ou Warning de “fitted probabilities 0 or 1” # Pode haver separação.
+coef_nse <- as.data.frame(summary_nse$coefficients)
+coef_nse$Term <- rownames(coef_nse)
+
+colnames(coef_nse) <- c("Estimate",
+                        "Std.Error",
+                        "z.value",
+                        "Pr(>|z|)",
+                        "Term")
+
+coef_nse <- coef_nse[, c("Term",
+                         "Estimate",
+                         "Std.Error",
+                         "z.value",
+                         "Pr(>|z|)")]
+
+info_nse <- data.frame(
+  Term = c("N", "AIC", "BIC", "LogLik"),
+  Estimate = c(
+    nobs(modelo_dummies_inter_nse),
+    AIC(modelo_dummies_inter_nse),
+    BIC(modelo_dummies_inter_nse),
+    as.numeric(logLik(modelo_dummies_inter_nse))
+  ),
+  Std.Error = NA,
+  z.value = NA,
+  `Pr(>|z|)` = NA
+)
+
+write.csv2(coef_nse,
+           "sup/3ano_modelo_dummies_coef_inter_nse.csv",
+           row.names = FALSE)
+write.csv2(info_nse,
+           "sup/3ano_modelo_dummies_info_inter_nse.csv",
+           row.names = FALSE)
+
+# ===========================================================
+# ANOVA
+# ===========================================================
+
+# Lista com modelos já estimados
+modelos_inter <- list(
+  TP_SEXO = modelo_dummies_inter_sexo,
+  TP_RACA = modelo_dummies_inter_raca,
+  NSE = modelo_dummies_inter_nse
+)
+
+# Função simples de teste
+testa_anova <- function(nome_modelo, modelo_inter){
+  
+  teste <- anova(modelo_dummies_base,
+                 modelo_inter,
+                 test = "Chisq")
+  
+  tibble(
+    variavel_interacao = nome_modelo,
+    chi2 = teste$Deviance[2],
+    df = teste$Df[2],
+    p_value = teste$`Pr(>Chi)`[2]
+  )
+}
+
+# Aplicar para todos
+resultado_anova <- bind_rows(
+  mapply(testa_anova,
+         names(modelos_inter),
+         modelos_inter,
+         SIMPLIFY = FALSE)
+)
+
+# Exportar
+write.csv2(resultado_anova,
+           "sup/3ano_modelo_dummies_ANOVA_interacoes.csv",
+           row.names = FALSE)
+
+print(resultado_anova)
+
+# ========================================
+# Checagens
+# ========================================
+
+# Verificar multicolinearidade
+
+vif_base <- vif(modelo_dummies_base)
+
+vif_df <- as.data.frame(vif_base)
+
+write.csv2(vif_df,
+           "sup/3ano_modelo_dummies_VIF_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# 3. ODDS RATIO - COM REFERÊNCIAS
+# ============================================================
+gera_or_com_ref <- function(modelo, dados){
+  
+  # OR exponenciado
+  or_tab <- tidy(modelo,
+                 conf.int = TRUE,
+                 exponentiate = TRUE) %>%
+    filter(term != "(Intercept)")
+  
+  # Identificar variáveis fator
+  vars_modelo <- all.vars(formula(modelo))[-1]
+  
+  fatores <- vars_modelo[
+    sapply(dados[vars_modelo], is.factor)
+  ]
+  
+  # Inserir linha de referência para cada fator
+  for(v in fatores){
+    
+    ref_cat <- levels(dados[[v]])[1]
+    
+    linha_ref <- tibble(
+      term = paste0(v, ref_cat),
+      estimate = 1,
+      conf.low = 1,
+      conf.high = 1
+    )
+    
+    or_tab <- bind_rows(or_tab, linha_ref)
+  }
+  
+  # Ordenar termos
+  or_tab <- or_tab %>%
+    arrange(term)
+  
+  return(or_tab)
+}
+
+# Aplicando:
+or_dum_base <- gera_or_com_ref(modelo_dummies_base, dados)
+
+write.csv2(or_dum_base,
+           "sup/3ano_modelo_dummies_oddsratio_base.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# AME COMPLETO 
+# N grande (~300k)
+# ============================================================
+
+# AME GERAL — MODELO BASE
+vcov_base <- sandwich::vcovHC(modelo_dummies_base, type = "HC1")
+
+ame_geral_base <- margins(
+  modelo_dummies_base,
+  vcov = vcov_base
+)
+
+tabela_ame_geral_base <- summary(ame_geral_base) %>%
+  as_tibble() %>%
+  rename(
+    variavel = factor,
+    AME = AME,
+    SE = SE,
+    z = z,
+    p = p,
+    IC_inf = lower,
+    IC_sup = upper
+  )
+
+vars_dummies <- c(
+  "IN_ITINERARIO_LING",
+  "IN_ITINERARIO_MATE",
+  "IN_ITINERARIO_CIEN_NATU",
+  "IN_ITINERARIO_CIEN_SOCI",
+  "IN_ITINERARIO_TECN_PROF",
+  "IN_ITINERARIO_SEM"
+)
+
+tabela_ame_itinerarios_base <- tabela_ame_geral_base %>%
+  filter(variavel %in% vars_dummies)
+
+write.csv2(tabela_ame_itinerarios_base,
+           "sup/3ano_modelo_dummies_AME_base.csv")
+
+
+# AME ESTRATIFICADO — INTERAÇÃO SEXO
+vcov_sexo <- sandwich::vcovHC(modelo_dummies_inter_sexo, type = "HC1")
+
+ame_sexo <- lapply(vars_dummies, function(v){
+  
+  res <- avg_comparisons(
+    modelo_dummies_inter_sexo,
+    variables = v,
+    by = "TP_SEXO",
+    vcov = vcov_sexo
+  )
+  
+}) %>%
+  bind_rows() %>%
+  rename(
+    grupo = TP_SEXO
+  )
+
+write.csv2(ame_sexo,
+           "sup/3ano_modelo_dummies_AME_estratificado_sexo.csv")
+
+# AME ESTRATIFICADO — INTERAÇÃO RAÇA
+vcov_raca <- sandwich::vcovHC(modelo_dummies_inter_raca, type = "HC1")
+
+ame_raca <- lapply(vars_dummies, function(v){
+  
+  res <- avg_comparisons(
+    modelo_dummies_inter_raca,
+    variables = v,
+    by = "TP_COR_RACA",
+    vcov = vcov_raca
+  )
+  
+}) %>%
+  bind_rows() %>%
+  rename(
+    grupo = TP_COR_RACA
+  )
+
+write.csv2(ame_raca,
+           "sup/3ano_modelo_dummies_AME_estratificado_raca.csv")
+
+
+# AME ESTRATIFICADO — INTERAÇÃO NSE
+vcov_nse <- sandwich::vcovHC(modelo_dummies_inter_nse, type = "HC1")
+
+ame_nse <- lapply(vars_dummies, function(v){
+  
+  res <- avg_comparisons(
+    modelo_dummies_inter_nse,
+    variables = v,
+    by = "NSE",
+    vcov = vcov_nse
+  )
+  
+}) %>%
+  bind_rows() %>%
+  rename(
+    grupo = NSE
+  )
+
+write.csv2(ame_nse,
+           "sup/3ano_modelo_dummies_AME_estratificado_nse.csv")
+# ============================================================
+# PROBABILIDADE MÉDIA PREDITA — MODELO BASE
+# ============================================================
+
+dados$prob_base <- predict(modelo_dummies_base,
+                           type = "response")
+
+prob_media_base <- data.frame(
+  prob_media = mean(dados$prob_base),
+  N = nrow(dados)
+)
+
+write.csv2(prob_media_base,
+           "sup/3ano_modelo_dummies_prob_media_base.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO — MODELO BASE
+# para cada dummy, fixamos ela em 1 e mantem o resto igual
+# ============================================================
+
+prob_itinerarios <- lapply(vars_dummies, function(v){
+  
+  dados_temp <- dados
+  dados_temp[[v]] <- 1
+  
+  p <- predict(modelo_dummies_base,
+               newdata = dados_temp,
+               type = "response")
+  
+  data.frame(
+    itinerario = v,
+    prob_media = mean(p)
+  )
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itinerarios,
+           "sup/3ano_modelo_dummies_prob_media_por_itinerario.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO E SEXO
+# ============================================================
+dados$prob_sexo <- predict(modelo_dummies_inter_sexo,
+                           type = "response")
+
+prob_itin_sexo <- lapply(vars_dummies, function(v){
+  
+  lapply(levels(dados$TP_SEXO), function(g){
+    
+    dados_temp <- dados
+    dados_temp[[v]] <- 1
+    dados_temp$TP_SEXO <- g
+    
+    p <- predict(modelo_dummies_inter_sexo,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = v,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_sexo,
+           "sup/3ano_modelo_dummies_prob_media_por_sexo.csv",
+           row.names = FALSE)
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO E RAÇA
+# ============================================================
+
+dados$prob_raca <- predict(modelo_dummies_inter_raca,
+                           type = "response")
+
+prob_itin_raca <- lapply(vars_dummies, function(v){
+  
+  lapply(levels(dados$TP_COR_RACA), function(g){
+    
+    dados_temp <- dados
+    dados_temp[[v]] <- 1
+    dados_temp$TP_COR_RACA <- g
+    
+    p <- predict(modelo_dummies_inter_raca,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = v,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_raca,
+           "sup/3ano_modelo_dummies_prob_media_por_raca.csv",
+           row.names = FALSE)
+
+
+# ============================================================
+# PROBABILIDADE MÉDIA POR ITINERÁRIO E NSE
+# ============================================================
+
+dados$prob_nse <- predict(modelo_dummies_inter_nse,
+                          type = "response")
+
+prob_itin_nse <- lapply(vars_dummies, function(v){
+  
+  lapply(levels(dados$NSE), function(g){
+    
+    dados_temp <- dados
+    dados_temp[[v]] <- 1
+    dados_temp$NSE <- g
+    
+    p <- predict(modelo_dummies_inter_nse,
+                 newdata = dados_temp,
+                 type = "response")
+    
+    data.frame(
+      itinerario = v,
+      grupo = g,
+      prob_media = mean(p)
+    )
+  }) %>%
+    bind_rows()
+  
+}) %>%
+  bind_rows()
+
+write.csv2(prob_itin_nse,
+           "sup/3ano_modelo_dummies_prob_media_por_nse.csv",
+           row.names = FALSE)
